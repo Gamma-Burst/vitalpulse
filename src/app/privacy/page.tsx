@@ -21,7 +21,7 @@ export default function PrivacyPage() {
             Retour à FolloWeight
           </Link>
           <span className="text-[11px] text-slate-400">
-            Mise à jour : 15 novembre 2026
+            Mise à jour : 27 novembre 2026
           </span>
         </div>
 
@@ -43,13 +43,12 @@ export default function PrivacyPage() {
 
           <section className="space-y-2">
             <h2 className="text-lg font-bold text-white">
-              1. Données stockées 100 % localement sur votre appareil
+              1. Historique stocké sur votre appareil (architecture local-first)
             </h2>
             <p>
-              Par conception, FolloWeight privilégie une architecture{" "}
-              <strong>local-first</strong> via votre base locale{" "}
+              Votre historique quotidien et vos photos d&apos;évolution restent enregistrés sur votre appareil via{" "}
               <code className="text-emerald-300">IndexedDB (vitalpulse_idb)</code> et{" "}
-              <code className="text-emerald-300">localStorage</code> :
+              <code className="text-emerald-300">localStorage</code> ; seules les analyses IA que vous déclenchez manuellement (photo de plat, frigo, coach FW AI, capture montre, bilan assisté) transitent ponctuellement de façon chiffrée via HTTPS (voir section 2) :
             </p>
             <ul className="list-disc pl-5 space-y-1 text-slate-300">
               <li>
@@ -76,7 +75,8 @@ export default function PrivacyPage() {
             </h2>
             <p>
               Lorsque vous déclenchez volontairement une fonctionnalité d&apos;analyse IA (Coach{" "}
-              <strong>FW AI</strong>, <strong>Scanner Plat</strong> ou <strong>Frigo &amp; Recettes</strong>), une requête chiffrée HTTPS est transmise temporairement à l&apos;API OpenAI uniquement pour produire votre réponse. Ces requêtes API ne sont pas utilisées pour entraîner des modèles publics.
+              <strong>FW AI</strong>, <strong>Scanner Plat</strong>, <strong>Frigo &amp; Recettes</strong>,{" "}
+              <strong>Capture montre</strong> ou <strong>Bilan sanguin assisté</strong>), une requête chiffrée HTTPS est transmise ponctuellement à l&apos;API OpenAI uniquement pour produire votre réponse. Ces requêtes API ne sont pas utilisées pour entraîner des modèles publics.
             </p>
             <p>
               Le lecteur de code-barres interroge la base publique{" "}

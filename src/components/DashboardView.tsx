@@ -299,7 +299,7 @@ const WIDGET_LABELS: Record<DashboardWidgetId, string> = {
   fasting: "Jeûne & OMAD",
   hydration: "Hydratation",
   steps_watch: "Pas & Montre",
-  weight_ema: "Poids lissé EMA",
+  weight_ema: "Tendance du poids",
   barcode_meals: "Assiettes & Scan",
   body_blood: "Corps & Sang",
   micronutrients: "Micronutriments",
@@ -308,15 +308,10 @@ const WIDGET_LABELS: Record<DashboardWidgetId, string> = {
 };
 
 const DEFAULT_FALLBACK_WIDGETS: DashboardWidgetId[] = [
-  "fasting",
-  "hydration",
-  "steps_watch",
   "weight_ema",
-  "barcode_meals",
-  "body_blood",
-  "micronutrients",
-  "weekly_bank",
-  "mindset_coach",
+  "hydration",
+  "fasting",
+  "steps_watch",
 ];
 
 export function DashboardView({
@@ -876,10 +871,13 @@ export function DashboardView({
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] text-slate-400">Brûlé</p>
+                  <p className="text-[11px] text-slate-400">Dépense estimée</p>
                   <p className="font-display text-base sm:text-lg font-extrabold text-emerald-300 tabular-nums">
                     <AnimatedNumber value={todayBalance.totalExpenditureKcal} />{" "}
-                    <span className="text-[10px] font-normal text-slate-400">kcal</span>
+                    <span className="text-[10px] font-normal text-slate-400">kcal/j</span>
+                  </p>
+                  <p className="text-[9px] text-slate-400 leading-none">
+                    jour complet
                   </p>
                 </div>
                 <div>
@@ -1664,7 +1662,9 @@ export function DashboardView({
               </span>
             </div>
             <div>
-              <span className="text-[11px] text-slate-300 block">Dépense totale (DET)</span>
+              <span className="text-[11px] text-slate-300 block">
+                Besoins énergétiques estimés <InfoTip term="tdee" />
+              </span>
               <strong className="text-base font-extrabold text-emerald-300 tabular-nums">
                 {todayBalance.totalExpenditureKcal.toLocaleString("fr-FR")} kcal/j
               </strong>
@@ -2277,11 +2277,11 @@ export function DashboardView({
         </div>
       </DetailSheet>
 
-      {/* SHEET 5 : Poids EMA */}
+      {/* SHEET 5 : Tendance du poids */}
       <DetailSheet
         open={sheet === "weight_ema"}
         onClose={() => setSheet(null)}
-        title="Courbe de poids lissée EMA"
+        title="Tendance du poids (courbe lissée)"
         subtitle="Décodeur eau / glycogène / graisse réelle"
         size="xl"
       >
@@ -2643,8 +2643,11 @@ export function DashboardView({
                               </p>
                             </div>
                             <div className="text-right">
+                              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                Calories estimées ({activeSlotEstimate.analysisProvider === "openai-text" ? "Estimation IA" : "Ciqual ANSES"})
+                              </p>
                               <p className="font-display text-xl font-extrabold text-emerald-300 tabular-nums">
-                                {activeSlotEstimate.caloriesCentral} kcal
+                                ~{activeSlotEstimate.caloriesCentral} kcal
                               </p>
                               <p className="text-[10px] text-slate-400 tabular-nums">
                                 Fourchette {activeSlotEstimate.caloriesMin}–{activeSlotEstimate.caloriesMax} kcal

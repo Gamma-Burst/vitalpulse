@@ -477,7 +477,7 @@ export function ProfileChallengesView({
           </div>
           <div>
             <span className="text-slate-400 block">
-              Maintien estimé (TDEE) <InfoTip term="tdee" />
+              Besoins énergétiques estimés <InfoTip term="tdee" />
             </span>
             <strong className="text-sky-300 text-sm">{anthro.estimatedMaintenanceKcal} kcal/j</strong>
           </div>
@@ -1292,7 +1292,7 @@ export function ProfileChallengesView({
         <div className="space-y-0.5">
           <h4 className="font-bold text-white">Confidentialité, Conditions &amp; Données RGPD</h4>
           <p className="text-[11px] text-slate-400">
-            Vos mesures, pesées et photos restent stockées localement sur votre appareil.
+            Votre historique et vos photos restent sur votre appareil ; seules les analyses IA que vous déclenchez sont transmises ponctuellement.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

@@ -395,8 +395,8 @@ export function WearablesSyncSheet({
     <DetailSheet
       open={open}
       onClose={onClose}
-      title="Montres, Bracelets & Bagues Connectées"
-      subtitle="Compatibilité universelle : 25+ marques & capteurs"
+      title="Montres, Bracelets & Capteurs"
+      subtitle="Capture d'écran, import fichier & capteur Bluetooth · 25+ marques"
       icon={<Watch className="h-5 w-5 text-cyan-300" />}
       size="lg"
     >
@@ -404,14 +404,19 @@ export function WearablesSyncSheet({
         <div className="rounded-2xl border border-cyan-400/30 bg-cyan-500/10 p-3.5 text-xs text-cyan-100">
           <p className="flex items-center gap-1.5 font-bold">
             <Info className="h-4 w-4 shrink-0 text-cyan-300" />
-            Hub Universel Toutes Marques (sans blocage)
+            Comment connecter votre montre ou bracelet
           </p>
           <p className="mt-1 leading-relaxed text-slate-300">
-            Que vous utilisiez une <strong>Apple Watch, Samsung Galaxy Watch, Garmin, Huawei, Xiaomi/Amazfit, Fitbit/Pixel, Polar, Suunto, Coros, Withings, Oura, WHOOP</strong> ou un bracelet générique, synchronisez vos données via <strong>Scan Capture IA</strong>, <strong>Import Fichier</strong> (<code>.zip/.xml/.tcx/.gpx/.csv/.json</code>), <strong>Bluetooth Cardio BLE</strong>{appleDevice ? " (sur Android/Bureau)" : ""} ou <strong>Lien Raccourci</strong>.
+            Chaque méthode a un rôle précis : <strong>Capture d&apos;écran</strong> et <strong>Fichier exporté</strong> importent vos pas, calories et séances depuis votre appli montre ; <strong>Bluetooth</strong> lit la fréquence cardiaque en direct d&apos;un capteur compatible ; et la synchronisation automatique Android <strong>Health Connect</strong> arrive prochainement.
           </p>
-          <p className="mt-1.5 text-[11px] text-slate-400">
-            Note Android : la synchronisation automatique en arrière-plan via Health Connect nécessitera une autorisation dédiée dans une prochaine mise à jour Play Store ; en attendant, toutes les passerelles ci-dessous fonctionnent immédiatement.
-          </p>
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-400/25 bg-slate-950/60 px-3 py-2 text-[11px]">
+            <span className="font-semibold text-slate-200">
+              Health Connect (Android) : Synchronisation automatique
+            </span>
+            <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+              Disponible prochainement
+            </span>
+          </div>
         </div>
 
         {/* Recherche & Choix de marque */}
@@ -506,12 +511,12 @@ export function WearablesSyncSheet({
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {/* 1. Scan Capture IA Universel */}
+            {/* 1. Importer les chiffres depuis une capture */}
             <div className="flex flex-col justify-between rounded-xl border border-slate-700/80 bg-slate-950/75 p-3">
               <div>
                 <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
                   <Camera className="h-3.5 w-3.5 shrink-0" />
-                  1. Scan Capture IA (Toutes applis)
+                  1. Importer les chiffres depuis une capture
                 </p>
                 <p className="mt-1 text-[11px] text-slate-400">
                   Capture d&apos;écran {shortBrandName} : l&apos;IA lit automatiquement pas, kcal, minutes actives, FC et poids.
@@ -530,15 +535,15 @@ export function WearablesSyncSheet({
               </label>
             </div>
 
-            {/* 2. Import Fichier Multi-Formats */}
+            {/* 2. Importer un fichier de votre appli sportive */}
             <div className="flex flex-col justify-between rounded-xl border border-slate-700/80 bg-slate-950/75 p-3">
               <div>
                 <p className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
                   <FileArchive className="h-3.5 w-3.5 shrink-0" />
-                  2. Import Fichier Export
+                  2. Importer un fichier de votre appli sportive
                 </p>
                 <p className="mt-1 text-[11px] text-slate-400">
-                  Accepte <code>.zip</code>, <code>.xml</code>, <code>.tcx</code>, <code>.gpx</code>, <code>.csv</code> et <code>.json</code> ({shortBrandName}, Strava, Santé).
+                  Formats <code>.zip</code>, <code>.xml</code>, <code>.tcx</code>, <code>.gpx</code>, <code>.csv</code> et <code>.json</code> ({shortBrandName}, Strava, Santé).
                 </p>
               </div>
               <label className="mt-3 flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-500/20 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/30">
@@ -554,24 +559,24 @@ export function WearablesSyncSheet({
               </label>
             </div>
 
-            {/* 3. Connexion Directe Bluetooth Cardio BLE 0x180D */}
+            {/* 3. Lire la fréquence cardiaque d'un capteur compatible */}
             <div className="flex flex-col justify-between rounded-xl border border-slate-700/80 bg-slate-950/75 p-3">
               <div>
                 <p className="flex items-center gap-1.5 text-xs font-bold text-cyan-300">
                   <Bluetooth className="h-3.5 w-3.5 shrink-0" />
-                  3. Bluetooth Cardio BLE <InfoTip term="ble_hr_0x180d" />
+                  3. Lire la fréquence cardiaque d&apos;un capteur compatible <InfoTip term="ble_hr_0x180d" />
                 </p>
                 <p className="mt-1 text-[11px] text-slate-400">
                   {bleDeviceName
                     ? `Connecté à : ${bleDeviceName}`
                     : bleMode === "native"
-                      ? "Bluetooth natif Android actif : détecte montres, bracelets et ceintures cardio à proximité."
+                      ? "Bluetooth natif Android : lit la FC (BPM) en direct des montres, bracelets et ceintures cardio compatibles 0x180D."
                       : bleMode === "web"
-                        ? "Détecte montres, bracelets et ceintures cardio BLE (0x180D) sur Chrome Android / Bureau."
+                        ? "Lit la FC (BPM) des capteurs compatibles BLE (0x180D) sur Chrome Android / Bureau."
                         : bleMode === "needs_app_update"
                           ? "Mettez à jour l'app FolloWeight en version 1.1.3 sur Google Play (Test interne) pour activer le Bluetooth natif directement ici."
                           : appleDevice
-                            ? "Safari iOS bloque Web Bluetooth : utilisez le Scan Capture IA, le fichier ou le Raccourci ci-contre."
+                            ? "Safari iOS bloque Web Bluetooth : utilisez la capture d'écran, le fichier ou le Raccourci iOS."
                             : "Ouvrez sur Chrome Android/Bureau ou installez FolloWeight 1.1.3+ sur Google Play pour activer le Bluetooth direct."}
                 </p>
               </div>
@@ -593,15 +598,15 @@ export function WearablesSyncSheet({
               )}
             </div>
 
-            {/* 4. Lien Auto Raccourci iOS / Tasker / Webhook */}
+            {/* 4. Lien rapide (Raccourci iOS / Tasker) */}
             <div className="flex flex-col justify-between rounded-xl border border-slate-700/80 bg-slate-950/75 p-3">
               <div>
                 <p className="flex items-center gap-1.5 text-xs font-bold text-sky-300">
                   <Link2 className="h-3.5 w-3.5 shrink-0" />
-                  4. Lien Auto ({selectedEco === "apple_watch" ? "Raccourci iOS" : "Raccourci / Tasker"})
+                  4. Lien rapide ({selectedEco === "apple_watch" ? "Raccourci iOS" : "Raccourci / Tasker"})
                 </p>
                 <p className="mt-1 text-[11px] text-slate-400">
-                  Lien direct <code>?{selectedEco === "apple_watch" ? "aw_sync=1" : "fw_sync=1"}</code> pour Raccourcis iOS, MacroDroid ou Tasker Android.
+                  Envoi semi-auto via lien <code>?{selectedEco === "apple_watch" ? "aw_sync=1" : "fw_sync=1"}</code> depuis Raccourcis iOS, MacroDroid ou Tasker.
                 </p>
               </div>
               <button

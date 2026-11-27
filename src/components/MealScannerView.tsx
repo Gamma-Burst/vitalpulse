@@ -342,7 +342,7 @@ export function MealScannerView({
       onOpenSubscriptionModal(
         visionQuota.isPlus
           ? "Limite quotidienne de sécurité atteinte pour aujourd'hui."
-          : "Vos 5 scans photo IA de découverte ont été utilisés ! Activez vos 7 jours d'essai gratuit FolloWeight Plus (FW+) pour scanner vos assiettes, votre frigo et vos codes-barres en caméra (avec détection du magasin) en illimité — la saisie manuelle code EAN et la saisie par écrit restent 100 % gratuites et sans pub."
+          : "Vos 5 scans photo IA de découverte ont été utilisés ! Activez vos 7 jours d'essai gratuit FolloWeight Plus (FW+) pour scanner vos assiettes, votre frigo et vos codes-barres en caméra (jusqu'à 80 analyses IA/j partagées) — la saisie manuelle code EAN et la saisie par écrit restent 100 % gratuites et sans pub."
       );
       return null;
     }
@@ -548,7 +548,7 @@ export function MealScannerView({
       onOpenSubscriptionModal(
         visionQuota.isPlus
           ? "Limite quotidienne de sécurité atteinte pour aujourd'hui."
-          : "Vos 5 scans photo IA de découverte ont été utilisés ! Activez vos 7 jours d'essai gratuit FolloWeight Plus (FW+) pour ré-analyser vos photos en illimité — vous pouvez aussi modifier vos notes texte sans photo."
+          : "Vos 5 scans photo IA de découverte ont été utilisés ! Activez vos 7 jours d'essai gratuit FolloWeight Plus (FW+) pour ré-analyser vos photos (jusqu'à 80 analyses IA/j partagées) — vous pouvez aussi modifier vos notes texte sans photo."
       );
       return;
     }
@@ -651,7 +651,7 @@ export function MealScannerView({
                 {visionQuota.isPlus ? (
                   <>
                     <Crown className="w-3.5 h-3.5" />
-                    FW+ Scans Illimités
+                    FW+ · 80 IA/j
                   </>
                 ) : (
                   <>
@@ -721,14 +721,14 @@ export function MealScannerView({
               <strong className="text-emerald-300">
                 Pack découverte épuisé ({visionQuota.limit}/{visionQuota.limit} scans photo IA) :
               </strong>{" "}
-              débloquez les scans photo &amp; caméra code-barres (avec enseigne) illimités avec 7 jours gratuits, ou utilisez la saisie manuelle code EAN et la saisie texte gratuites sans pub.
+              débloquez les scans photo &amp; caméra code-barres (jusqu&apos;à 80 analyses IA/j partagées) avec 7 jours gratuits, ou utilisez la saisie manuelle code EAN et la saisie texte gratuites sans pub.
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() =>
                   onOpenSubscriptionModal(
-                    "Vos 5 scans photo IA de découverte ont été utilisés ! Activez vos 7 jours d'essai gratuit FolloWeight Plus (FW+) pour scanner vos assiettes, votre frigo et vos codes-barres en caméra (avec détection du magasin) en illimité — la saisie manuelle code EAN et la saisie texte restent 100 % gratuites et sans pub."
+                    "Vos 5 scans photo IA de découverte ont été utilisés ! Activez vos 7 jours d'essai gratuit FolloWeight Plus (FW+) pour scanner vos assiettes, votre frigo et vos codes-barres en caméra (jusqu'à 80 analyses IA/j partagées) — la saisie manuelle code EAN et la saisie texte restent 100 % gratuites et sans pub."
                   )
                 }
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
@@ -1205,11 +1205,14 @@ export function MealScannerView({
               <p className="text-xs text-slate-300 mt-1">{activeDraftResult.summaryFr}</p>
             </div>
             <div className="text-right">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Calories estimées
+              </div>
               <div className="text-2xl font-bold text-emerald-300 tabular-nums">
-                {activeDraftResult.caloriesCentral} kcal
+                ~{activeDraftResult.caloriesCentral} kcal
               </div>
               <div className="text-xs text-slate-400 tabular-nums">
-                Fourchette honnête : {activeDraftResult.caloriesMin} – {activeDraftResult.caloriesMax} kcal
+                Fourchette estimée : {activeDraftResult.caloriesMin} – {activeDraftResult.caloriesMax} kcal
               </div>
             </div>
           </div>

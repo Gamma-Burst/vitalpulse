@@ -161,7 +161,7 @@ const WIDGET_CATALOG: Array<{ id: DashboardWidgetId; title: string; subtitle: st
   { id: "fasting", title: "Jeûne / OMAD", subtitle: "Arc chrono & phases cellulaires" },
   { id: "hydration", title: "Hydratation", subtitle: "Vague animée & ajout +250 mL" },
   { id: "steps_watch", title: "Pas & Montre", subtitle: "Objectif pas + cardio connecté" },
-  { id: "weight_ema", title: "Poids lissé EMA", subtitle: "Vraie tendance sans effet yo-yo" },
+  { id: "weight_ema", title: "Tendance du poids", subtitle: "Courbe lissée sans effet yo-yo" },
   { id: "barcode_meals", title: "Assiette & Scan", subtitle: "Photos, macros & code-barres" },
   { id: "body_blood", title: "Corps & Sang", subtitle: "Mensurations & bilan sanguin" },
   { id: "micronutrients", title: "Micronutriments", subtitle: "Fer, Magnésium, Vit D, Fibres" },

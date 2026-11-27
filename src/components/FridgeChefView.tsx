@@ -148,7 +148,7 @@ export function FridgeChefView({
       onOpenSubscriptionModal(
         visionQuota.isPlus
           ? "Limite quotidienne de sécurité atteinte pour aujourd'hui."
-          : "Vos 5 scans photo IA de découverte ont été utilisés ! Activez vos 7 jours d'essai gratuit FolloWeight Plus (FW+) pour photographier votre frigo et vos assiettes en illimité — la saisie texte de vos ingrédients ci-dessous reste 100 % gratuite et sans pub."
+          : "Vos 5 scans photo IA de découverte ont été utilisés ! Activez vos 7 jours d'essai gratuit FolloWeight Plus (FW+) pour photographier votre frigo et vos assiettes (jusqu'à 80 analyses IA/j partagées) — la saisie texte de vos ingrédients ci-dessous reste 100 % gratuite et sans pub."
       );
       return;
     }
@@ -267,7 +267,7 @@ export function FridgeChefView({
               {visionQuota.isPlus ? (
                 <>
                   <Crown className="w-3.5 h-3.5" />
-                  FW+ Scans Illimités
+                  FW+ · 80 IA/j
                 </>
               ) : (
                 <>
@@ -305,19 +305,19 @@ export function FridgeChefView({
               <strong className="text-emerald-300">
                 Pack découverte épuisé ({visionQuota.limit}/{visionQuota.limit} scans photo IA) :
               </strong>{" "}
-              débloquez l&apos;analyse photo de votre frigo en illimité avec 7 jours gratuits, ou saisissez vos ingrédients par texte ci-dessous gratuitement sans pub.
+              débloquez l&apos;analyse photo de votre frigo (jusqu&apos;à 80 analyses IA/j partagées) avec 7 jours gratuits, ou saisissez vos ingrédients par texte ci-dessous gratuitement sans pub.
             </div>
             <button
               type="button"
               onClick={() =>
                 onOpenSubscriptionModal(
-                  "Vos 5 scans photo IA de découverte ont été utilisés ! Activez vos 7 jours d'essai gratuit FolloWeight Plus (FW+) pour photographier votre frigo et vos assiettes en illimité — la saisie texte de vos ingrédients ci-dessous reste 100 % gratuite et sans pub."
+                  "Vos 5 scans photo IA de découverte ont été utilisés ! Activez vos 7 jours d'essai gratuit FolloWeight Plus (FW+) pour photographier votre frigo et vos assiettes (jusqu'à 80 analyses IA/j partagées) — la saisie texte de vos ingrédients ci-dessous reste 100 % gratuite et sans pub."
                 )
               }
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400 shrink-0"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              Essayer FW+ 7 jours gratuits (Scans photo illimités)
+              Essayer FW+ 7 jours gratuits (jusqu&apos;à 80 IA/j)
             </button>
           </div>
         )}

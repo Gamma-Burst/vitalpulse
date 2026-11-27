@@ -281,7 +281,7 @@ export function FwAiCoachView({
             {quota.isPlus ? (
               <>
                 <Crown className="h-3.5 w-3.5" />
-                FW+ Illimité
+                FW+ · 80 IA/j
               </>
             ) : (
               <>

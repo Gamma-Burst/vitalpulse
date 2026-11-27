@@ -45,7 +45,7 @@ const FALLBACK_LISTING = {
     "",
     "VERSION GRATUITE À VIE & ABONNEMENT FW+",
     "La quasi-totalité de l'app (saisie manuelle code EAN, courbe EMA, jeûne OMAD, 44 exercices, bilan sanguin local) reste gratuite à vie.",
-    "Passez à FolloWeight Plus (FW+) pour débloquer le Coach FW AI, les scans photo illimités et le scan code-barres caméra/photo avec détection du magasin/enseigne : 7 jours d'essai gratuit puis 29,99 €/an (soit 2,49 €/mois) ou 4,99 €/mois, résiliable en 2 clics depuis Google Play.",
+    "Passez à FolloWeight Plus (FW+) pour débloquer le Coach FW AI, les scans photo et le scan code-barres caméra/photo avec détection du magasin/enseigne (jusqu'à 80 analyses IA/jour partagées) : 7 jours d'essai gratuit puis 29,99 €/an (soit ~2,50 €/mois) ou 4,99 €/mois, résiliable en 2 clics depuis Google Play.",
     "",
     "FolloWeight est un outil d'éducation bien-être et ne remplace pas un avis médical.",
   ].join("\n"),

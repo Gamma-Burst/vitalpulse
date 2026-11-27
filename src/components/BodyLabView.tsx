@@ -1258,7 +1258,7 @@ export function BodyLabView({
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-semibold text-sm transition"
               >
                 <Activity className="w-4 h-4" />
-                {bloodBusy ? "Analyse médicale en cours..." : "Analyser mon bilan sanguin"}
+                {bloodBusy ? "Lecture éducative en cours..." : "Expliquer mon bilan sanguin"}
               </button>
             </form>
           </DetailSheet>
@@ -1325,9 +1325,12 @@ export function BodyLabView({
                   <div className="vp-card-accent p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
                     <div className="space-y-1 max-w-xl">
                       <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
-                        Synthèse biologique · {activePanel.dateKey}
+                        Explication éducative · {activePanel.dateKey}
                       </span>
                       <p className="text-sm text-white font-medium">{activePanel.analysis.summaryFr}</p>
+                      <p className="text-[11px] text-slate-400">
+                        Repère pédagogique uniquement : FolloWeight explique la signification générale de chaque marqueur et son calcul, sans jamais conclure sur votre état de santé. Seul un médecin interprète un bilan médical.
+                      </p>
                       {activePanel.analysis.renalProteinGuardTriggered && (
                         <p className="text-xs text-amber-200 bg-amber-500/15 border border-amber-400/30 rounded-lg px-2.5 py-1.5 mt-2">
                           Garde-fou KDIGO (DFG &lt; 60) : validez vos cibles protéines (~0,8 g/kg/j) et potassium avec votre médecin.

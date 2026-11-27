@@ -166,12 +166,10 @@ export function sanitizeUserProfile(raw?: Partial<UserProfile>): UserProfile {
 }
 
 export const DEFAULT_ENABLED_WIDGETS: DashboardWidgetId[] = [
-  "fasting",
-  "hydration",
-  "steps_watch",
   "weight_ema",
-  "barcode_meals",
-  "body_blood",
+  "hydration",
+  "fasting",
+  "steps_watch",
 ];
 
 export interface VitalPulseState {
@@ -215,8 +213,76 @@ function openDb(): Promise<IDBDatabase> {
         db.createObjectStore(PHOTO_STORE_NAME);
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        try {
+          db.close();
+        } catch {
+          // noop
+        }
+      };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
+  });
+}
+
+export interface DeleteDatabaseResult {
+  status: "confirmed" | "blocked" | "error" | "unavailable";
+  detailFr: string;
+}
+
+export function deleteVitalPulseDatabase(
+  timeoutMs = 4000
+): Promise<DeleteDatabaseResult> {
+  if (typeof window === "undefined" || typeof indexedDB === "undefined") {
+    return Promise.resolve({
+      status: "unavailable",
+      detailFr: "IndexedDB indisponible dans ce navigateur.",
+    });
+  }
+
+  return new Promise<DeleteDatabaseResult>((resolve) => {
+    let settled = false;
+    let wasBlocked = false;
+    const req = indexedDB.deleteDatabase(DB_NAME);
+
+    const finish = (result: DeleteDatabaseResult) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(result);
+    };
+
+    const timer = window.setTimeout(() => {
+      finish({
+        status: "blocked",
+        detailFr: wasBlocked
+          ? "Suppression bloquée par un autre onglet ou une session ouverte. Fermez les autres onglets FolloWeight puis réessayez."
+          : "La suppression de la base locale n'a pas pu être confirmée à temps. Fermez les autres onglets FolloWeight puis réessayez.",
+      });
+    }, timeoutMs);
+
+    req.onsuccess = () => {
+      finish({
+        status: "confirmed",
+        detailFr: "Base locale IndexedDB (vitalpulse_idb) supprimée avec confirmation.",
+      });
+    };
+
+    req.onerror = () => {
+      finish({
+        status: "error",
+        detailFr:
+          req.error?.message ||
+          "Impossible de supprimer la base locale IndexedDB (erreur navigateur).",
+      });
+    };
+
+    req.onblocked = () => {
+      wasBlocked = true;
+    };
   });
 }
 
@@ -399,15 +465,19 @@ export async function loadVitalPulseState(): Promise<VitalPulseState> {
   if (typeof window === "undefined" || typeof indexedDB === "undefined") {
     return buildDemoSeedState();
   }
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openDb();
+    db = await openDb();
+    const openedDb = db;
     const existing = await new Promise<Partial<VitalPulseState> | undefined>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readonly");
+      const tx = openedDb.transaction(STORE_NAME, "readonly");
       const store = tx.objectStore(STORE_NAME);
       const req = store.get(STATE_KEY);
       req.onsuccess = () => resolve(req.result as Partial<VitalPulseState> | undefined);
       req.onerror = () => reject(req.error);
     });
+    openedDb.close();
+    db = null;
     if (existing && existing.profile) {
       const migrated = migrateVitalPulseState(existing);
       if ((existing.version ?? 1) < CURRENT_STATE_VERSION) {
@@ -420,15 +490,19 @@ export async function loadVitalPulseState(): Promise<VitalPulseState> {
     return seeded;
   } catch {
     return buildDemoSeedState();
+  } finally {
+    db?.close();
   }
 }
 
 export async function saveVitalPulseState(state: VitalPulseState): Promise<void> {
   if (typeof window === "undefined" || typeof indexedDB === "undefined") return;
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openDb();
+    db = await openDb();
+    const openedDb = db;
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readwrite");
+      const tx = openedDb.transaction(STORE_NAME, "readwrite");
       const store = tx.objectStore(STORE_NAME);
       store.put({ ...state, version: CURRENT_STATE_VERSION }, STATE_KEY);
       tx.oncomplete = () => resolve();
@@ -437,31 +511,39 @@ export async function saveVitalPulseState(state: VitalPulseState): Promise<void>
     });
   } catch (err) {
     console.warn("IndexedDB save warning:", err);
+  } finally {
+    db?.close();
   }
 }
 
 /**
- * Stockage 100 % local des photos d'évolution corporelle (jamais transmises au serveur).
+ * Stockage local sur l'appareil des photos d'évolution corporelle (jamais transmises au serveur).
  */
 export async function saveBodyPhotoDataUrl(photoId: string, dataUrl: string): Promise<void> {
   if (typeof window === "undefined" || typeof indexedDB === "undefined") return;
   const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(PHOTO_STORE_NAME, "readwrite");
-    tx.objectStore(PHOTO_STORE_NAME).put(dataUrl, photoId);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(PHOTO_STORE_NAME, "readwrite");
+      tx.objectStore(PHOTO_STORE_NAME).put(dataUrl, photoId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
 }
 
 export async function loadBodyPhotoDataUrl(photoId: string): Promise<string | null> {
   if (typeof window === "undefined" || typeof indexedDB === "undefined") {
     return DEMO_BODY_PHOTOS[photoId] ?? null;
   }
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openDb();
+    db = await openDb();
+    const openedDb = db;
     const stored = await new Promise<string | undefined>((resolve, reject) => {
-      const tx = db.transaction(PHOTO_STORE_NAME, "readonly");
+      const tx = openedDb.transaction(PHOTO_STORE_NAME, "readonly");
       const req = tx.objectStore(PHOTO_STORE_NAME).get(photoId);
       req.onsuccess = () => resolve(req.result as string | undefined);
       req.onerror = () => reject(req.error);
@@ -470,21 +552,27 @@ export async function loadBodyPhotoDataUrl(photoId: string): Promise<string | nu
     return DEMO_BODY_PHOTOS[photoId] ?? null;
   } catch {
     return DEMO_BODY_PHOTOS[photoId] ?? null;
+  } finally {
+    db?.close();
   }
 }
 
 export async function deleteBodyPhotoDataUrl(photoId: string): Promise<void> {
   if (typeof window === "undefined" || typeof indexedDB === "undefined") return;
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openDb();
+    db = await openDb();
+    const openedDb = db;
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(PHOTO_STORE_NAME, "readwrite");
+      const tx = openedDb.transaction(PHOTO_STORE_NAME, "readwrite");
       tx.objectStore(PHOTO_STORE_NAME).delete(photoId);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
   } catch {
     // noop
+  } finally {
+    db?.close();
   }
 }
 

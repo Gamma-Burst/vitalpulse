@@ -21,7 +21,7 @@ export default function TermsPage() {
             Retour à FolloWeight
           </Link>
           <span className="text-[11px] text-slate-400">
-            En vigueur : 15 novembre 2026
+            En vigueur : 27 novembre 2026
           </span>
         </div>
 
@@ -52,10 +52,10 @@ export default function TermsPage() {
             </h2>
             <ul className="list-disc pl-5 space-y-1 text-slate-300">
               <li>
-                <strong>FolloWeight Essentiel (0 €) :</strong> suivi poids EMA, saisie manuelle code EAN illimitée, minuteur de jeûne/OMAD, 44 exercices, analyse sanguine déterministe locale, plus 5 questions Coach FW AI et un pack découverte de 5 scans photo IA offerts.
+                <strong>FolloWeight Essentiel (0 €) :</strong> suivi tendance du poids (courbe lissée), saisie manuelle code EAN illimitée, minuteur de jeûne/OMAD, 44 exercices, analyse sanguine déterministe locale, plus 5 questions Coach FW AI et un pack découverte de 5 scans photo IA offerts.
               </li>
               <li>
-                <strong>FolloWeight Plus (FW+) :</strong> <strong>29,99 € / an</strong> (avec 7 jours d&apos;essai gratuit, soit 2,49 € / mois) ou <strong>4,99 € / mois</strong> sans engagement. Inclut le Coach FW AI, les scans photo illimités (usage personnel raisonnable jusqu&apos;à 80 requêtes/jour, dont 5 recherches Web temps réel/jour et 30/mois) ainsi que le scan code-barres caméra/photo avec détection du magasin d&apos;origine.
+                <strong>FolloWeight Plus (FW+) :</strong> <strong>29,99 € / an</strong> (avec 7 jours d&apos;essai gratuit, soit ~2,50 € / mois) ou <strong>4,99 € / mois</strong> sans engagement. Inclut le Coach FW AI, les scans photo (repas, frigo, captures montres, bilans) et le scan code-barres caméra/photo avec un quota partagé jusqu&apos;à 80 requêtes IA/jour (dont 5 recherches Web temps réel/jour et 30/mois).
               </li>
             </ul>
           </section>

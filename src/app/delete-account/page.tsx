@@ -33,7 +33,7 @@ export default function DeleteAccountPage() {
               Supprimer mes données et mon compte FolloWeight
             </h1>
             <p className="text-xs sm:text-sm text-slate-400">
-              FolloWeight ne stocke pas vos mesures de santé sur un serveur central : vos repas, poids, photos corporelles et bilans restent dans la mémoire chiffrée de votre navigateur ou téléphone.
+              FolloWeight conserve votre historique de santé (repas, poids, photos corporelles, bilans) sur votre appareil plutôt que sur un serveur central ; seules les analyses IA lancées à votre demande transitent ponctuellement de façon chiffrée.
             </p>
           </header>
 

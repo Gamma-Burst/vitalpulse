@@ -251,7 +251,7 @@ export function SubscriptionModal({
       open={open}
       onClose={onClose}
       title="FolloWeight Essentiel vs FolloWeight Plus (FW+)"
-      subtitle="Gratuit ultra-généreux sans pub · Abonnement transparent pour l'IA illimitée"
+      subtitle="Gratuit sans pub · FW+ transparent jusqu'à 80 analyses IA / jour"
       size="lg"
     >
       <div className="space-y-4">
@@ -413,7 +413,7 @@ export function SubscriptionModal({
                       </button>
                       {isNativeAndroid && (
                         <p className="text-[10px] text-slate-400 leading-snug">
-                          7 jours gratuits, puis 29,99 €/an (soit 2,49 €/mois). Renouvellement automatique sauf résiliation au moins 24 h avant la fin de l&apos;essai dans Google Play.
+                          7 jours gratuits, puis 29,99 €/an (soit ~2,50 €/mois). Renouvellement automatique sauf résiliation au moins 24 h avant la fin de l&apos;essai dans Google Play.
                         </p>
                       )}
                     </>
@@ -530,7 +530,7 @@ export function SubscriptionModal({
             <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
             <span>
               <strong>Transparence &amp; Confidentialité :</strong> La recherche manuelle par code EAN, votre
-              courbe de poids lissée EMA, vos mensurations, vos photos locales, le minuteur
+              tendance du poids (courbe lissée), vos mensurations, vos photos locales, le minuteur
               OMAD/Jeûne et les 44 activités restent 100 % gratuits et sans publicité.
               {isNativeAndroid
                 ? " Abonnement géré de manière sécurisée par Google Play avec résiliation en 2 clics."

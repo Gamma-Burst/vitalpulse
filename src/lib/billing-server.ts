@@ -286,7 +286,7 @@ export function buildStripeCheckoutParams(input: {
     );
     params.set(
       "line_items[0][price_data][product_data][description]",
-      "Coach FW AI illimité (fair-use recherche Web 5/j · 30/mois), scans frigo & repas, analyse labo biomarqueurs."
+      "FW+ : jusqu'à 80 analyses IA/j partagées (Coach FW AI, scans photo repas/frigo, bilans, captures montres) + recherche Web 5/j · 30/mois."
     );
   }
   params.set("line_items[0][quantity]", "1");
