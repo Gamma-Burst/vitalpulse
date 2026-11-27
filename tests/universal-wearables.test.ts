@@ -1,15 +1,19 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  aggregateHealthConnectSamples,
   buildUniversalShortcutSyncUrl,
+  getTodayStartEndIso,
   HEART_RATE_MEASUREMENT_CHAR_UUID,
   HEART_RATE_SERVICE_UUID,
   parseAppleWatchSyncParams,
   parseWearableExportText,
+  pickLatestHealthSample,
   sanitizeBleDeviceName,
   searchWearableEcosystems,
   sortDiscoveredBleDevices,
   supportsAnyBluetooth,
   supportsNativeCapacitorBluetooth,
+  supportsNativeHealthConnect,
   WEARABLE_ECOSYSTEMS,
 } from "@/lib/wearables-bridge";
 
@@ -196,5 +200,38 @@ describe("Universal Wearables Hub (All Brands)", () => {
       "HUAWEI WATCH GT 4",
       "Capteur sans nom (F3:AE)",
     ]);
+  });
+
+  it("detects native Health Connect plugin and avoids double-counting across sources", () => {
+    expect(supportsNativeHealthConnect()).toBe(false);
+
+    (globalThis as Record<string, unknown>).window = {
+      Capacitor: {
+        isNativePlatform: () => true,
+        isPluginAvailable: (name: string) => name === "Health",
+      },
+    };
+    expect(supportsNativeHealthConnect()).toBe(true);
+
+    const { startDate, endDate } = getTodayStartEndIso(new Date(2026, 10, 27, 15, 30, 0).getTime());
+    expect(Date.parse(endDate)).toBeGreaterThan(Date.parse(startDate));
+
+    // Deux sources (téléphone + Huawei/Samsung) ne doivent pas être additionnées
+    const dedupedSteps = aggregateHealthConnectSamples([
+      { value: 4200, startDate, endDate, sourceId: "com.huawei.health" },
+      { value: 5100, startDate, endDate, sourceId: "com.huawei.health" },
+      { value: 6800, startDate, endDate, sourceId: "com.google.android.apps.fitness" },
+    ]);
+    expect(dedupedSteps).toBe(9300);
+
+    const latestHr = pickLatestHealthSample(
+      [
+        { value: 72, startDate: "2026-11-27T08:00:00Z", endDate: "2026-11-27T08:00:00Z" },
+        { value: 64, startDate: "2026-11-27T14:00:00Z", endDate: "2026-11-27T14:00:00Z" },
+      ],
+      30,
+      230
+    );
+    expect(latestHr).toBe(64);
   });
 });

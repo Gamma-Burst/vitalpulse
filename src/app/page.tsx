@@ -91,7 +91,11 @@ import {
   verifyWebCheckoutSession,
 } from "@/lib/billing-bridge";
 import { GlossaryPortalHost, openGlossaryCatalog } from "@/components/ui/InfoTip";
-import { parseAppleWatchSyncParams } from "@/lib/wearables-bridge";
+import {
+  parseAppleWatchSyncParams,
+  supportsNativeHealthConnect,
+  syncHealthConnectToday,
+} from "@/lib/wearables-bridge";
 import {
   blurActiveEditableElement,
   getViewportScrollY,
@@ -400,14 +404,14 @@ export default function VitalPulseApp() {
     scrollViewportToPosition(savedTop, { smooth: false });
   }, [activeTab]);
 
-  function commitState(updater: (prev: VitalPulseState) => VitalPulseState) {
+  const commitState = useCallback((updater: (prev: VitalPulseState) => VitalPulseState) => {
     setState((prev) => {
       if (!prev) return prev;
       const next = updater(prev);
       void saveVitalPulseState(next);
       return next;
     });
-  }
+  }, []);
 
   const todayKey = formatDateKey();
 
@@ -594,6 +598,86 @@ export default function VitalPulseApp() {
     }, 800);
     return () => window.clearTimeout(timer);
   }, [pushScheduleSpec]);
+
+  const lastHcSyncMsRef = useRef<number>(0);
+  const stateLoaded = Boolean(state);
+  useEffect(() => {
+    if (!stateLoaded || !supportsNativeHealthConnect()) return;
+
+    const runSilentHcSync = async () => {
+      const now = Date.now();
+      if (now - lastHcSyncMsRef.current < 5 * 60_000) return;
+      lastHcSyncMsRef.current = now;
+      try {
+        const res = await syncHealthConnectToday({ requestPermissions: false });
+        const snap = res.snapshot;
+        if (!res.authorized || !snap) return;
+        commitState((prev) => {
+          const nextStepsList =
+            snap.steps !== undefined
+              ? (() => {
+                  const existing = prev.steps.find((s) => s.dateKey === todayKey);
+                  const mergedSteps = Math.max(existing?.steps ?? 0, snap.steps);
+                  if (existing) {
+                    return prev.steps.map((s) =>
+                      s.dateKey === todayKey
+                        ? {
+                            ...s,
+                            steps: mergedSteps,
+                            source: "wearable" as StepSource,
+                            updatedAt: new Date().toISOString(),
+                          }
+                        : s
+                    );
+                  }
+                  return [
+                    ...prev.steps,
+                    {
+                      dateKey: todayKey,
+                      steps: mergedSteps,
+                      source: "wearable" as StepSource,
+                      updatedAt: new Date().toISOString(),
+                    },
+                  ];
+                })()
+              : prev.steps;
+
+          const safeKg =
+            snap.weightKg !== undefined ? roundToDecimals(snap.weightKg, 2) : undefined;
+          const nextProfile =
+            safeKg !== undefined
+              ? sanitizeUserProfile({ ...prev.profile, weightKg: safeKg })
+              : prev.profile;
+
+          return {
+            ...prev,
+            profile: nextProfile,
+            steps: nextStepsList,
+            wearable: {
+              ...prev.wearable,
+              deviceName: snap.sourceLabel,
+              lastSyncAt: new Date().toISOString(),
+              lastHeartRateBpm: snap.heartRateBpm ?? prev.wearable.lastHeartRateBpm,
+              syncedStepsToday: snap.steps ?? prev.wearable.syncedStepsToday,
+              syncedActiveKcalToday:
+                snap.activeKcal ?? prev.wearable.syncedActiveKcalToday,
+            },
+          };
+        });
+      } catch {
+        // Silencieux : ne jamais bloquer l'app si Health Connect indisponible
+      }
+    };
+
+    void runSilentHcSync();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        void runSilentHcSync();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [commitState, stateLoaded, todayKey]);
 
   if (!state || !anthro || !todayBalance) {
     return (

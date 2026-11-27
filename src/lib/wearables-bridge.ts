@@ -1338,3 +1338,257 @@ export function parseWearableExportText(
     sourceLabel: "Import texte montre",
   };
 }
+
+// ---------- GOOGLE HEALTH CONNECT (Android @capgo/capacitor-health v7.2.x) ----------
+
+export interface HealthConnectSyncResult {
+  available: boolean;
+  authorized: boolean;
+  snapshot: ParsedWearableSnapshot | null;
+  messageFr: string;
+}
+
+export interface HealthMetricSampleLike {
+  value: number;
+  startDate: string;
+  endDate: string;
+  sourceId?: string;
+  sourceName?: string;
+}
+
+export function supportsNativeHealthConnect(): boolean {
+  if (typeof window === "undefined") return false;
+  const cap = (
+    window as unknown as {
+      Capacitor?: {
+        isNativePlatform?: () => boolean;
+        isPluginAvailable?: (name: string) => boolean;
+      };
+    }
+  ).Capacitor;
+  return Boolean(
+    cap?.isNativePlatform?.() && cap?.isPluginAvailable?.("Health")
+  );
+}
+
+export function getTodayStartEndIso(nowMs: number = Date.now()): {
+  startDate: string;
+  endDate: string;
+} {
+  const now = new Date(nowMs);
+  const startOfDay = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    0,
+    0,
+    0,
+    0
+  );
+  return {
+    startDate: startOfDay.toISOString(),
+    endDate: now.toISOString(),
+  };
+}
+
+/**
+ * Agrège des échantillons cumulables (pas, kcal) par source pour éviter de doubler
+ * le total lorsque téléphone + appli montre écrivent tous les deux dans Health Connect.
+ */
+export function aggregateHealthConnectSamples(
+  samples: HealthMetricSampleLike[],
+  minTotal = 1,
+  maxTotal = 120000
+): number | undefined {
+  if (!Array.isArray(samples) || samples.length === 0) return undefined;
+  const totalsBySource = new Map<string, number>();
+  for (const s of samples) {
+    if (!Number.isFinite(s.value) || s.value <= 0) continue;
+    const key = s.sourceId?.trim() || s.sourceName?.trim() || "default";
+    totalsBySource.set(key, (totalsBySource.get(key) ?? 0) + s.value);
+  }
+  if (totalsBySource.size === 0) return undefined;
+  const best = Math.max(...totalsBySource.values());
+  if (!Number.isFinite(best) || best < minTotal) return undefined;
+  return Math.min(maxTotal, Math.round(best));
+}
+
+export function pickLatestHealthSample(
+  samples: HealthMetricSampleLike[],
+  minVal: number,
+  maxVal: number,
+  decimals = 0
+): number | undefined {
+  if (!Array.isArray(samples) || samples.length === 0) return undefined;
+  const sorted = [...samples]
+    .filter((s) => Number.isFinite(s.value) && s.value >= minVal && s.value <= maxVal)
+    .sort((a, b) => (b.endDate || b.startDate).localeCompare(a.endDate || a.startDate));
+  if (sorted.length === 0) return undefined;
+  const val = sorted[0].value;
+  return decimals > 0 ? +val.toFixed(decimals) : Math.round(val);
+}
+
+export async function syncHealthConnectToday(
+  options?: { requestPermissions?: boolean }
+): Promise<HealthConnectSyncResult> {
+  if (!supportsNativeHealthConnect()) {
+    return {
+      available: false,
+      authorized: false,
+      snapshot: null,
+      messageFr:
+        "Google Health Connect est disponible dans l'application Android FolloWeight (version 1.1.4+).",
+    };
+  }
+
+  const { Health } = await import("@capgo/capacitor-health");
+  const avail = await Health.isAvailable();
+  if (!avail.available) {
+    return {
+      available: false,
+      authorized: false,
+      snapshot: null,
+      messageFr:
+        "Google Health Connect (« Santé Connect ») n'est pas installé ou activé sur ce téléphone. Installez ou activez « Santé Connect » depuis le Google Play Store puis réessayez.",
+    };
+  }
+
+  const readTypes: Array<"steps" | "calories" | "heartRate" | "weight"> = [
+    "steps",
+    "calories",
+    "heartRate",
+    "weight",
+  ];
+
+  const auth = options?.requestPermissions
+    ? await Health.requestAuthorization({ read: readTypes, write: [] })
+    : await Health.checkAuthorization({ read: readTypes });
+
+  const grantedSet = new Set(auth.readAuthorized ?? []);
+  if (grantedSet.size === 0) {
+    return {
+      available: true,
+      authorized: false,
+      snapshot: null,
+      messageFr: options?.requestPermissions
+        ? "Autorisation Health Connect refusée ou incomplète. Ouvrez « Santé Connect » sur votre téléphone pour autoriser FolloWeight."
+        : "",
+    };
+  }
+
+  const { startDate, endDate } = getTodayStartEndIso();
+  let steps: number | undefined;
+  let activeKcal: number | undefined;
+  let heartRateBpm: number | undefined;
+  let weightKg: number | undefined;
+
+  if (grantedSet.has("steps")) {
+    try {
+      const res = await Health.readSamples({
+        dataType: "steps",
+        startDate,
+        endDate,
+        limit: 1000,
+        ascending: false,
+      });
+      steps = aggregateHealthConnectSamples(res.samples, 1, 120000);
+    } catch {
+      // ignorer l'échec isolé
+    }
+  }
+
+  if (grantedSet.has("calories")) {
+    try {
+      const res = await Health.readSamples({
+        dataType: "calories",
+        startDate,
+        endDate,
+        limit: 1000,
+        ascending: false,
+      });
+      activeKcal = aggregateHealthConnectSamples(res.samples, 1, 8000);
+    } catch {
+      // noop
+    }
+  }
+
+  if (grantedSet.has("heartRate")) {
+    try {
+      const res = await Health.readSamples({
+        dataType: "heartRate",
+        startDate,
+        endDate,
+        limit: 100,
+        ascending: false,
+      });
+      heartRateBpm = pickLatestHealthSample(res.samples, 30, 230, 0);
+    } catch {
+      // noop
+    }
+  }
+
+  if (grantedSet.has("weight")) {
+    try {
+      const res = await Health.readSamples({
+        dataType: "weight",
+        startDate,
+        endDate,
+        limit: 20,
+        ascending: false,
+      });
+      weightKg = pickLatestHealthSample(res.samples, 30, 250, 2);
+    } catch {
+      // noop
+    }
+  }
+
+  const hasAny =
+    steps !== undefined ||
+    activeKcal !== undefined ||
+    heartRateBpm !== undefined ||
+    weightKg !== undefined;
+
+  if (!hasAny) {
+    return {
+      available: true,
+      authorized: true,
+      snapshot: null,
+      messageFr:
+        "Health Connect connecté, mais aucune donnée n'est encore partagée pour aujourd'hui. Vérifiez dans votre appli montre (Samsung Health, Huawei Santé, Zepp, Fitbit, Garmin…) que la synchro vers « Santé Connect » est activée.",
+    };
+  }
+
+  const snapshot: ParsedWearableSnapshot = {
+    steps,
+    activeKcal,
+    heartRateBpm,
+    weightKg,
+    sourceLabel: "Health Connect · Auto",
+  };
+
+  const parts: string[] = [];
+  if (steps !== undefined) parts.push(`${steps.toLocaleString("fr-FR")} pas`);
+  if (activeKcal !== undefined) parts.push(`${activeKcal} kcal actives`);
+  if (heartRateBpm !== undefined) parts.push(`${heartRateBpm} BPM`);
+  if (weightKg !== undefined) parts.push(`${weightKg} kg`);
+
+  return {
+    available: true,
+    authorized: true,
+    snapshot,
+    messageFr: `Health Connect synchronisé : ${parts.join(" · ")}`,
+  };
+}
+
+export async function openHealthConnectPermissionsPrompt(): Promise<void> {
+  if (!supportsNativeHealthConnect()) return;
+  try {
+    const { Health } = await import("@capgo/capacitor-health");
+    await Health.requestAuthorization({
+      read: ["steps", "calories", "heartRate", "weight"],
+      write: [],
+    });
+  } catch {
+    // noop
+  }
+}

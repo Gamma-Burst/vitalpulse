@@ -28,12 +28,15 @@ import {
   DiscoveredBleDevice,
   extractAndParseWearableFile,
   isAppleTouchDevice,
+  openHealthConnectPermissionsPrompt,
   ParsedWearableSnapshot,
   scanNativeBluetoothDevices,
   searchWearableEcosystems,
   supportsAnyBluetooth,
   supportsNativeCapacitorBluetooth,
+  supportsNativeHealthConnect,
   supportsWebBluetooth,
+  syncHealthConnectToday,
   WEARABLE_ECOSYSTEMS,
 } from "@/lib/wearables-bridge";
 import {
@@ -63,6 +66,10 @@ export function WearablesSyncSheet({
   const [bleMode, setBleMode] = useState<
     "native" | "web" | "needs_app_update" | "unsupported"
   >("unsupported");
+  const [hcMode, setHcMode] = useState<
+    "native" | "needs_app_update" | "unsupported"
+  >("unsupported");
+  const [busyHc, setBusyHc] = useState(false);
   const bleSupported = bleMode === "native" || bleMode === "web";
   const [brandQuery, setBrandQuery] = useState("");
   const [selectedEco, setSelectedEco] = useState<WearableEcosystem>(
@@ -102,6 +109,14 @@ export function WearablesSyncSheet({
     const isApple = isAppleTouchDevice();
     setAppleDevice(isApple);
     const caps = detectPlatformCapabilities();
+
+    if (supportsNativeHealthConnect()) {
+      setHcMode("native");
+    } else if (caps.isCapacitorNative && caps.isAndroid) {
+      setHcMode("needs_app_update");
+    } else {
+      setHcMode("unsupported");
+    }
 
     if (supportsNativeCapacitorBluetooth()) {
       setBleMode("native");
@@ -212,6 +227,37 @@ export function WearablesSyncSheet({
         ecosystem: eco,
       },
     });
+  }
+
+  async function handleHealthConnectSync() {
+    triggerLightHaptic();
+    setErrorMsg(null);
+    setStatusMsg("Connexion à Google Health Connect (pas, calories actives, FC)...");
+    setBusyHc(true);
+    try {
+      const res = await syncHealthConnectToday({ requestPermissions: true });
+      if (!res.available || !res.authorized) {
+        setStatusMsg(null);
+        setErrorMsg(
+          res.messageFr || "Google Health Connect n'est pas disponible."
+        );
+        return;
+      }
+      if (!res.snapshot) {
+        setStatusMsg(res.messageFr);
+        return;
+      }
+      applyParsedSnapshot(res.snapshot, selectedEco);
+    } catch (err) {
+      setStatusMsg(null);
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Impossible de synchroniser Health Connect."
+      );
+    } finally {
+      setBusyHc(false);
+    }
   }
 
   function handleBleConnectionSuccess(conn: {
@@ -499,21 +545,66 @@ export function WearablesSyncSheet({
       size="lg"
     >
       <div className="space-y-5">
-        <div className="rounded-2xl border border-cyan-400/30 bg-cyan-500/10 p-3.5 text-xs text-cyan-100">
-          <p className="flex items-center gap-1.5 font-bold">
-            <Info className="h-4 w-4 shrink-0 text-cyan-300" />
-            Comment connecter votre montre ou bracelet
-          </p>
-          <p className="mt-1 leading-relaxed text-slate-300">
-            Chaque méthode a un rôle précis : <strong>Capture d&apos;écran</strong> et <strong>Fichier exporté</strong> importent vos pas, calories et séances depuis votre appli montre ; <strong>Bluetooth</strong> lit la fréquence cardiaque en direct d&apos;un capteur compatible ; et la synchronisation automatique Android <strong>Health Connect</strong> arrive prochainement.
-          </p>
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-400/25 bg-slate-950/60 px-3 py-2 text-[11px]">
-            <span className="font-semibold text-slate-200">
-              Health Connect (Android) : Synchronisation automatique
-            </span>
-            <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-200">
-              Disponible prochainement
-            </span>
+        <div className="rounded-2xl border border-cyan-400/30 bg-cyan-500/10 p-3.5 text-xs text-cyan-100 space-y-2.5">
+          <div>
+            <p className="flex items-center gap-1.5 font-bold">
+              <Info className="h-4 w-4 shrink-0 text-cyan-300" />
+              Synchronisation automatique &amp; passerelles montre
+            </p>
+            <p className="mt-1 leading-relaxed text-slate-300">
+              Sur Android, <strong>Google Health Connect</strong> synchronise automatiquement vos <strong>pas, calories actives, cardio et poids</strong> depuis Samsung Health, Huawei Santé, Xiaomi/Zepp, Fitbit ou Garmin. Le Bluetooth direct lit le cardio (BPM) en direct ; la capture d&apos;écran IA et l&apos;import de fichier complètent partout.
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-emerald-400/30 bg-slate-950/75 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-white">
+                Google Health Connect (Pas &amp; Calories auto)
+              </span>
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                  hcMode === "native"
+                    ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200"
+                    : "border-amber-400/40 bg-amber-500/15 text-amber-200"
+                }`}
+              >
+                {hcMode === "native"
+                  ? "Actif dans cette app"
+                  : hcMode === "needs_app_update"
+                    ? "Dispo en v1.1.4"
+                    : "App Android v1.1.4+"}
+              </span>
+            </div>
+
+            {hcMode === "native" ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busyHc}
+                  onClick={() => void handleHealthConnectSync()}
+                  className="flex-1 min-h-[40px] rounded-xl bg-emerald-500 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
+                >
+                  {busyHc
+                    ? "Lecture Health Connect..."
+                    : "Synchroniser Health Connect (Pas & Calories)"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void openHealthConnectPermissionsPrompt()}
+                  className="min-h-[40px] rounded-xl border border-slate-500/35 bg-slate-500/10 px-3 py-2 text-[11px] font-bold text-slate-200 hover:border-emerald-400/50"
+                >
+                  Autorisations
+                </button>
+              </div>
+            ) : hcMode === "needs_app_update" ? (
+              <p className="text-[11px] text-amber-200">
+                Mettez à jour FolloWeight en version <strong>1.1.4</strong> sur Google Play (Test interne) pour activer la lecture automatique de vos pas et calories via Health Connect.
+              </p>
+            ) : (
+              <p className="text-[11px] text-slate-300">
+                Sur votre téléphone Android (v1.1.4+ Google Play), Health Connect lit automatiquement vos pas et calories à l&apos;ouverture. Sur navigateur Web / iPhone, utilisez les 4 méthodes ci-dessous.
+              </p>
+            )}
           </div>
         </div>
 
