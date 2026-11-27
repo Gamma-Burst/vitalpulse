@@ -9,6 +9,7 @@ import {
   HEART_RATE_SERVICE_UUID,
   isHealthConnectWearableLinked,
   parseAppleWatchSyncParams,
+  parseBleAdvertisementSignature,
   parseWearableExportText,
   pickLatestHealthSample,
   sanitizeBleDeviceName,
@@ -256,5 +257,50 @@ describe("Universal Wearables Hub (All Brands)", () => {
     expect(isHealthConnectWearableLinked({ ecosystem: "huawei_honor" })).toBe(false);
     expect(isHealthConnectWearableLinked({ ecosystem: "huawei_honor", healthConnectLinked: true })).toBe(true);
     expect(isHealthConnectWearableLinked({ ecosystem: "huawei_honor", deviceName: "Health Connect · Auto" })).toBe(true);
+  });
+
+  it("decodes BLE Appearance (0x00C0/0x00C1/0x0540) and Manufacturer IDs (Huawei 0x027D, Xiaomi 0x0157, Samsung 0x0075, Garmin 0x0087)", () => {
+    const rawAdv = new Uint8Array([
+      0x03, 0x19, 0xc1, 0x00, // AD Type 0x19 (Appearance): 0x00C1 = Sports Watch (little-endian)
+      0x05, 0xff, 0x7d, 0x02, 0x01, 0x02, // AD Type 0xFF (Manufacturer): 0x027D = Huawei
+    ]);
+    const huaweiSig = parseBleAdvertisementSignature(rawAdv, null);
+    expect(huaweiSig.manufacturerId).toBe(0x027d);
+    expect(huaweiSig.brandLabel).toBe("Huawei");
+    expect(huaweiSig.ecosystem).toBe("huawei_honor");
+    expect(huaweiSig.appearanceLabel).toBe("Montre sport");
+    expect(huaweiSig.isWearableAppearance).toBe(true);
+
+    const xiaomiSig = parseBleAdvertisementSignature(null, { "343": new DataView(new ArrayBuffer(2)) });
+    expect(xiaomiSig.brandLabel).toBe("Xiaomi / Amazfit");
+    expect(xiaomiSig.ecosystem).toBe("xiaomi_zepp");
+
+    const samsungSig = parseBleAdvertisementSignature(null, { "117": new DataView(new ArrayBuffer(2)) });
+    expect(samsungSig.brandLabel).toBe("Samsung");
+
+    const garminSig = parseBleAdvertisementSignature(null, { "135": new DataView(new ArrayBuffer(2)) });
+    expect(garminSig.brandLabel).toBe("Garmin");
+
+    const ranked = sortDiscoveredBleDevices([
+      {
+        deviceId: "other-1",
+        name: "Enceinte Salon",
+        hasRealName: true,
+        bonded: true,
+        hasHeartRateService: false,
+        rssi: -45,
+      },
+      {
+        deviceId: "watch-1",
+        name: "Montre sport Huawei",
+        hasRealName: true,
+        bonded: false,
+        hasHeartRateService: false,
+        isWearableAppearance: true,
+        brandLabel: "Huawei",
+        rssi: -70,
+      },
+    ]);
+    expect(ranked[0]?.deviceId).toBe("watch-1");
   });
 });

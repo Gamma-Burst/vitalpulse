@@ -341,7 +341,11 @@ export function WearablesSyncSheet({
     stopBleScanRef.current = null;
     setBleScanning(false);
     try {
-      const targetEco = selectedEco === "none" ? "ble_hr" : selectedEco;
+      const targetEco =
+        dev.ecosystem ?? (selectedEco === "none" ? "ble_hr" : selectedEco);
+      if (dev.ecosystem) {
+        setSelectedEco(dev.ecosystem);
+      }
       const conn = await connectNativeBluetoothDeviceById(
         dev.deviceId,
         dev.name,
@@ -623,7 +627,7 @@ export function WearablesSyncSheet({
               </p>
             )}
             <p className="text-[10px] leading-relaxed text-slate-400">
-              Montre Huawei / Honor ? Activez <strong>Huawei Santé → Moi → Paramètres de confidentialité → Partage et autorisation des données → Santé Connect</strong> (même passerelle que Macadam).
+              Montre Huawei / Honor ? Huawei Santé utilise son propre système (HMS) et n&apos;écrit pas directement dans Santé Connect : passez par l&apos;app passerelle <strong>Health Sync</strong> (Google Play) vers Santé Connect, ou utilisez la <strong>Capture IA</strong> / le scan Bluetooth ci-dessous (détection automatique des montres Huawei <code>0x027D</code>).
             </p>
           </div>
         </div>
@@ -851,7 +855,18 @@ export function WearablesSyncSheet({
                                 <span className="truncate font-bold text-white">
                                   {bleConnectingId === dev.deviceId ? `Connexion à ${dev.name}...` : dev.name}
                                 </span>
-                                <span className="flex shrink-0 items-center gap-1">
+                                <span className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                                  {dev.appearanceLabel && (
+                                    <span className="rounded-full border border-cyan-400/40 bg-cyan-500/15 px-1.5 py-0.5 text-[9px] font-bold text-cyan-200">
+                                      {dev.appearanceLabel}
+                                    </span>
+                                  )}
+                                  {dev.brandLabel &&
+                                    !dev.name.toLowerCase().includes(dev.brandLabel.toLowerCase()) && (
+                                      <span className="rounded-full border border-sky-400/40 bg-sky-500/15 px-1.5 py-0.5 text-[9px] font-bold text-sky-200">
+                                        {dev.brandLabel}
+                                      </span>
+                                    )}
                                   {dev.bonded && (
                                     <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold text-emerald-200">
                                       Appairé

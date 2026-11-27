@@ -181,6 +181,131 @@ export interface DiscoveredBleDevice {
   bonded: boolean;
   hasHeartRateService: boolean;
   rssi?: number;
+  brandLabel?: string;
+  ecosystem?: WearableEcosystem;
+  appearanceLabel?: string;
+  isWearableAppearance?: boolean;
+  manufacturerId?: number;
+}
+
+export const BLE_MANUFACTURER_BRANDS: Record<
+  number,
+  { brand: string; ecosystem: WearableEcosystem }
+> = {
+  0x027d: { brand: "Huawei", ecosystem: "huawei_honor" },
+  0x0157: { brand: "Xiaomi / Amazfit", ecosystem: "xiaomi_zepp" },
+  0x038f: { brand: "Xiaomi", ecosystem: "xiaomi_zepp" },
+  0x0075: { brand: "Samsung", ecosystem: "samsung_health" },
+  0x0087: { brand: "Garmin", ecosystem: "garmin" },
+  0x006b: { brand: "Polar", ecosystem: "polar_suunto_coros" },
+  0x009f: { brand: "Suunto", ecosystem: "polar_suunto_coros" },
+  0x00d2: { brand: "Fitbit", ecosystem: "fitbit_pixel" },
+  0x004c: { brand: "Apple", ecosystem: "apple_watch" },
+  0x00e0: { brand: "Google / Pixel", ecosystem: "fitbit_pixel" },
+  0x0397: { brand: "Withings", ecosystem: "withings_rings" },
+};
+
+export const BLE_WEARABLE_APPEARANCES: Record<number, string> = {
+  0x00c0: "Montre",
+  0x00c1: "Montre sport",
+  0x0540: "Capteur cardio",
+  0x0340: "Capteur cardio",
+  0x0341: "Capteur cardio",
+  0x0440: "Capteur sport",
+  0x0441: "Capteur sport",
+  0x0442: "Capteur sport",
+  0x0c80: "Balance",
+};
+
+export interface BleAdvertisementSignature {
+  manufacturerId?: number;
+  brandLabel?: string;
+  ecosystem?: WearableEcosystem;
+  appearanceCode?: number;
+  appearanceLabel?: string;
+  isWearableAppearance: boolean;
+}
+
+function toUint8Array(data?: DataView | Uint8Array | null): Uint8Array | null {
+  if (!data) return null;
+  if (data instanceof Uint8Array) return data;
+  if (ArrayBuffer.isView(data)) {
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  }
+  return null;
+}
+
+function parseManufacturerKey(rawKey: string): number | undefined {
+  const trimmed = rawKey.trim();
+  if (!trimmed) return undefined;
+  if (/^0x[0-9a-f]+$/i.test(trimmed)) {
+    const val = Number.parseInt(trimmed, 16);
+    return Number.isFinite(val) ? val : undefined;
+  }
+  if (/^\d+$/.test(trimmed)) {
+    const dec = Number.parseInt(trimmed, 10);
+    if (Number.isFinite(dec) && BLE_MANUFACTURER_BRANDS[dec]) return dec;
+    if (trimmed.length === 4) {
+      const hexFallback = Number.parseInt(trimmed, 16);
+      if (Number.isFinite(hexFallback) && BLE_MANUFACTURER_BRANDS[hexFallback]) {
+        return hexFallback;
+      }
+    }
+    return Number.isFinite(dec) ? dec : undefined;
+  }
+  if (/^[0-9a-f]{1,4}$/i.test(trimmed)) {
+    const hexVal = Number.parseInt(trimmed, 16);
+    return Number.isFinite(hexVal) ? hexVal : undefined;
+  }
+  return undefined;
+}
+
+export function parseBleAdvertisementSignature(
+  rawAdvertisement?: DataView | Uint8Array | null,
+  manufacturerData?: Record<string, unknown> | null
+): BleAdvertisementSignature {
+  let manufacturerId: number | undefined;
+  let appearanceCode: number | undefined;
+
+  if (manufacturerData && typeof manufacturerData === "object") {
+    for (const key of Object.keys(manufacturerData)) {
+      const parsedId = parseManufacturerKey(key);
+      if (parsedId !== undefined) {
+        manufacturerId = parsedId;
+        if (BLE_MANUFACTURER_BRANDS[parsedId]) break;
+      }
+    }
+  }
+
+  const bytes = toUint8Array(rawAdvertisement);
+  if (bytes && bytes.length >= 2) {
+    let i = 0;
+    while (i < bytes.length) {
+      const len = bytes[i];
+      if (len === 0 || i + 1 + len > bytes.length) break;
+      const adType = bytes[i + 1];
+      if (adType === 0x19 && len >= 3) {
+        appearanceCode = bytes[i + 2] | (bytes[i + 3] << 8);
+      } else if (adType === 0xff && len >= 3 && manufacturerId === undefined) {
+        manufacturerId = bytes[i + 2] | (bytes[i + 3] << 8);
+      }
+      i += 1 + len;
+    }
+  }
+
+  const brandInfo =
+    manufacturerId !== undefined ? BLE_MANUFACTURER_BRANDS[manufacturerId] : undefined;
+  const appearanceLabel =
+    appearanceCode !== undefined ? BLE_WEARABLE_APPEARANCES[appearanceCode] : undefined;
+
+  return {
+    manufacturerId,
+    brandLabel: brandInfo?.brand,
+    ecosystem: brandInfo?.ecosystem,
+    appearanceCode,
+    appearanceLabel,
+    isWearableAppearance: Boolean(appearanceLabel),
+  };
 }
 
 const RAW_MAC_REGEX = /^([0-9a-f]{2}[:\-]){5}[0-9a-f]{2}$/i;
@@ -207,6 +332,11 @@ export function sortDiscoveredBleDevices(
   return [...list].sort((a, b) => {
     if (a.hasHeartRateService !== b.hasHeartRateService) {
       return a.hasHeartRateService ? -1 : 1;
+    }
+    const wearA = Boolean(a.isWearableAppearance);
+    const wearB = Boolean(b.isWearableAppearance);
+    if (wearA !== wearB) {
+      return wearA ? -1 : 1;
     }
     if (a.hasRealName !== b.hasRealName) {
       return a.hasRealName ? -1 : 1;
@@ -362,13 +492,38 @@ export async function scanNativeBluetoothDevices(
       if (!devId) return;
       const existing = devicesMap.get(devId);
       const cleanName = sanitizeBleDeviceName(result.device?.name, result.localName);
+      const sig = parseBleAdvertisementSignature(
+        result.rawAdvertisement as DataView | Uint8Array | undefined,
+        result.manufacturerData as Record<string, unknown> | undefined
+      );
+      const brandLabel = sig.brandLabel ?? existing?.brandLabel;
+      const ecosystem = sig.ecosystem ?? existing?.ecosystem;
+      const appearanceLabel = sig.appearanceLabel ?? existing?.appearanceLabel;
+      const isWearableAppearance = Boolean(
+        sig.isWearableAppearance || existing?.isWearableAppearance
+      );
+      const manufacturerId = sig.manufacturerId ?? existing?.manufacturerId;
+
       const hasHr =
         Boolean(result.uuids?.some((u) => u.toLowerCase().includes("180d"))) ||
         Boolean(existing?.hasHeartRateService);
-      const hasRealName = Boolean(cleanName || existing?.hasRealName);
+      const hasRealName = Boolean(
+        cleanName || existing?.hasRealName || brandLabel || appearanceLabel
+      );
+
+      let inferredLabel: string | null = null;
+      if (appearanceLabel && brandLabel) {
+        inferredLabel = `${appearanceLabel} ${brandLabel}`;
+      } else if (brandLabel) {
+        inferredLabel = `Montre / Appareil ${brandLabel}`;
+      } else if (appearanceLabel) {
+        inferredLabel = `${appearanceLabel} (${devId.slice(-5)})`;
+      }
+
       const displayName =
         cleanName ??
         (existing?.hasRealName ? existing.name : null) ??
+        inferredLabel ??
         `Capteur sans nom (${devId.slice(-5)})`;
 
       devicesMap.set(devId, {
@@ -378,6 +533,11 @@ export async function scanNativeBluetoothDevices(
         bonded: Boolean(existing?.bonded),
         hasHeartRateService: hasHr,
         rssi: result.rssi ?? existing?.rssi,
+        brandLabel,
+        ecosystem,
+        appearanceLabel,
+        isWearableAppearance,
+        manufacturerId,
       });
       emit();
     }

@@ -3488,10 +3488,10 @@ export function DashboardView({
 
               <div className="rounded-2xl border border-cyan-400/30 bg-cyan-500/10 p-3.5 space-y-1.5">
                 <p className="font-extrabold text-cyan-200">
-                  Montre Huawei / Honor (comme Macadam) ?
+                  Montre Huawei / Honor (HMS Core) ?
                 </p>
                 <p className="leading-relaxed text-slate-300">
-                  Les montres Huawei n&apos;exposent pas leurs pas en Bluetooth direct aux applications tierces : elles passent par le hub Android. Ouvrez <strong>Huawei Santé → Moi → Paramètres de confidentialité → Partage et autorisation des données → Santé Connect</strong>, puis autorisez FolloWeight à lire vos données.
+                  Les montres Huawei utilisent Huawei Santé (HMS) et ne synchronisent pas directement vers Google Health Connect. Pour une synchro auto immédiate aujourd&apos;hui, utilisez l&apos;app passerelle <strong>Health Sync</strong> (Google Play) entre Huawei Santé et Santé Connect — ou la <strong>Capture IA</strong> dans Montres &amp; Capteurs.
                 </p>
               </div>
 
