@@ -61,6 +61,12 @@ export interface CompletedFastRecord {
   targetHours: number;
 }
 
+export interface FastingDayOverride {
+  dateKey: string; // YYYY-MM-DD local (expire automatiquement à minuit)
+  mode: "day_off" | "protocol";
+  protocolId?: FastingProtocolId;
+}
+
 export interface FastingConfig {
   protocolId: FastingProtocolId;
   fastHours: number;
@@ -74,6 +80,7 @@ export interface FastingConfig {
   plannedStartIso: string | null;
   history: CompletedFastRecord[];
   safetyAck?: boolean;
+  dayOverride?: FastingDayOverride | null;
 }
 
 export type DashboardWidgetId =

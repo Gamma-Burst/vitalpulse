@@ -7,11 +7,13 @@ import {
   Camera,
   Check,
   ChefHat,
+  ChevronDown,
   ChevronRight,
   Droplets,
   FlaskConical,
   HeartPulse,
   Image as ImageIcon,
+  PauseCircle,
   PenLine,
   Play,
   Plus,
@@ -33,9 +35,11 @@ import {
   DailyEnergyBalance,
   DashboardWidgetId,
   FastingConfig,
+  FastingProtocolId,
   MealEntry,
   MealType,
   ScaleDecoderInsight,
+  SpecialMode,
   UserProfile,
   WearableSyncState,
   WeightTrendPoint,
@@ -59,10 +63,13 @@ import {
 import { formatDecimalFr } from "@/lib/decimal-utils";
 import {
   computeFastingLiveStatus,
+  FASTING_PROTOCOLS,
   formatAllowedDurationFr,
   formatClockHm,
+  getActiveFastingOverrideForDate,
   getDefaultActiveMealSlot,
   getFastingMealSlotStatuses,
+  getProtocolSpec,
 } from "@/lib/fasting-engine";
 import {
   buildWeeklyAdherenceStrip,
@@ -98,6 +105,75 @@ const HOME_CATEGORIES: Array<{
   { id: "nutrition", labelFr: "Nutrition", emoji: "🥗" },
   { id: "sport", labelFr: "Sport", emoji: "🏃" },
   { id: "health", labelFr: "Santé", emoji: "❤️" },
+];
+
+const SPECIAL_MODE_OPTIONS: ReadonlyArray<{
+  id: SpecialMode;
+  labelFr: string;
+  badgeFr: string;
+  hintFr: string;
+  cls: string;
+}> = [
+  {
+    id: "standard",
+    labelFr: "Alimentation équilibrée",
+    badgeFr: "Équilibré",
+    hintFr: "Répartition équilibrée protéines, glucides et lipides au quotidien.",
+    cls: "border-slate-500/30 bg-slate-500/10 text-slate-200",
+  },
+  {
+    id: "ketogenic",
+    labelFr: "Alimentation Cétogène (Keto)",
+    badgeFr: "Cétogène (Keto)",
+    hintFr: "Glucides très bas (~25–35 g/j), priorité aux lipides de qualité et protéines modérées.",
+    cls: "border-emerald-400/35 bg-emerald-500/15 text-emerald-300",
+  },
+  {
+    id: "rebalancing",
+    labelFr: "Rééquilibrage alimentaire",
+    badgeFr: "Rééquilibrage",
+    hintFr: "Déficit doux, satiété élevée et zéro interdit strict.",
+    cls: "border-sky-400/35 bg-sky-500/15 text-sky-300",
+  },
+  {
+    id: "high_protein_athlete",
+    labelFr: "Sport & Haute Protéine",
+    badgeFr: "Sport & Performance",
+    hintFr: "Apport protéique renforcé pour la récupération musculaire et la performance.",
+    cls: "border-orange-400/35 bg-orange-500/15 text-orange-200",
+  },
+  {
+    id: "glycemic_shield",
+    labelFr: "Bouclier glycémique (IG bas)",
+    badgeFr: "Bouclier glycémique",
+    hintFr: "Priorité aux fibres et glucides à index glycémique modéré.",
+    cls: "border-amber-400/35 bg-amber-500/15 text-amber-300",
+  },
+  {
+    id: "cardio_low_sodium",
+    labelFr: "Cardio · Pauvre en sodium",
+    badgeFr: "Cardio <1500mg Na",
+    hintFr: "Protection tensionnelle (< 1 500 mg de sodium/j) et apport en potassium.",
+    cls: "border-rose-400/35 bg-rose-500/15 text-rose-300",
+  },
+  {
+    id: "glp1_muscle_guard",
+    labelFr: "Protection Musculaire GLP-1",
+    badgeFr: "GLP-1 Protection",
+    hintFr: "Priorité protéines + hydratation renforcée sous faible appétit.",
+    cls: "border-violet-400/35 bg-violet-500/15 text-violet-300",
+  },
+];
+
+const QUICK_FASTING_PROTOCOLS: FastingProtocolId[] = [
+  "12_12",
+  "14_10",
+  "16_8",
+  "18_6",
+  "20_4",
+  "omad_23_1",
+  "5_2",
+  "none",
 ];
 
 const CATEGORY_WIDGETS: Record<HomeCategory, DashboardWidgetId[] | null> = {
@@ -137,6 +213,7 @@ export interface DashboardViewProps {
   onNavigateFasting?: () => void;
   onSetWaterToday?: (ml: number) => void;
   onUpdateProfilePatch?: (patch: Partial<UserProfile>) => void;
+  onUpdateFasting?: (next: FastingConfig, alsoSetDefaultProtocol?: FastingProtocolId) => void;
   onUpdateTodaySteps?: (steps: number) => void;
   onNotifySaved?: (messageFr: string) => void;
   challenges?: CustomChallenge[];
@@ -214,7 +291,9 @@ type ActiveSheetKind =
   | "micronutrients"
   | "weekly_bank"
   | "mindset_coach"
-  | "widgets_config";
+  | "widgets_config"
+  | "diet_mode"
+  | "day_fasting";
 
 const WIDGET_LABELS: Record<DashboardWidgetId, string> = {
   fasting: "Jeûne & OMAD",
@@ -269,6 +348,7 @@ export function DashboardView({
   onNavigateFasting,
   onSetWaterToday,
   onUpdateProfilePatch,
+  onUpdateFasting,
   onUpdateTodaySteps,
   onNotifySaved,
   challenges = [],
@@ -309,6 +389,7 @@ export function DashboardView({
   const [sheetFeedback, setSheetFeedback] = useState<string | null>(null);
   const [homeCategory, setHomeCategory] = useState<HomeCategory>("all");
   const [waterSplashTick, setWaterSplashTick] = useState(0);
+  const [dayFastingScope, setDayFastingScope] = useState<"today" | "default">("today");
 
   useEffect(() => {
     try {
@@ -499,29 +580,63 @@ export function DashboardView({
   );
 
   const dietBadge = useMemo(() => {
-    if (profile.specialMode === "ketogenic") {
-      return { label: "Cétogène (Keto)", cls: "border-emerald-400/35 bg-emerald-500/15 text-emerald-300" };
+    const matched = SPECIAL_MODE_OPTIONS.find((opt) => opt.id === profile.specialMode);
+    if (matched && profile.specialMode !== "standard") {
+      return { label: matched.badgeFr, cls: matched.cls };
     }
-    if (profile.specialMode === "high_protein_athlete" || profile.primaryGoal === "athletic_performance") {
+    if (profile.primaryGoal === "athletic_performance") {
       return { label: "Sport & Performance", cls: "border-orange-400/35 bg-orange-500/15 text-orange-200" };
     }
     if (profile.primaryGoal === "muscle_gain") {
       return { label: "Prise de masse propre", cls: "border-emerald-400/35 bg-emerald-500/15 text-emerald-200" };
     }
-    if (profile.specialMode === "rebalancing" || profile.primaryGoal === "rebalancing") {
+    if (profile.primaryGoal === "rebalancing") {
       return { label: "Rééquilibrage", cls: "border-sky-400/35 bg-sky-500/15 text-sky-300" };
     }
-    if (profile.specialMode === "glp1_muscle_guard") {
-      return { label: "GLP-1 Protection", cls: "border-violet-400/35 bg-violet-500/15 text-violet-300" };
-    }
-    if (profile.specialMode === "glycemic_shield") {
-      return { label: "Bouclier glycémique", cls: "border-amber-400/35 bg-amber-500/15 text-amber-300" };
-    }
-    if (profile.specialMode === "cardio_low_sodium") {
-      return { label: "Cardio <1500mg Na", cls: "border-rose-400/35 bg-rose-500/15 text-rose-300" };
-    }
-    return null;
+    return {
+      label: "Équilibré",
+      cls: "border-slate-500/30 bg-slate-500/10 text-slate-200",
+    };
   }, [profile.primaryGoal, profile.specialMode]);
+
+  const activeDayOverride = useMemo(
+    () => getActiveFastingOverrideForDate(fasting, todayBalance.dateKey),
+    [fasting, todayBalance.dateKey]
+  );
+
+  const isDayOffToday = activeDayOverride?.mode === "day_off";
+
+  const dayFastingBadge = useMemo(() => {
+    if (isDayOffToday) {
+      return {
+        label: "Journée Off",
+        cls: "border-amber-400/45 bg-amber-500/15 text-amber-200",
+      };
+    }
+    if (activeDayOverride?.mode === "protocol" && activeDayOverride.protocolId) {
+      if (activeDayOverride.protocolId === "none") {
+        return {
+          label: "Pause auj.",
+          cls: "border-amber-400/40 bg-amber-500/15 text-amber-200",
+        };
+      }
+      return {
+        label: `Jeûne ${getProtocolSpec(activeDayOverride.protocolId).badge} · auj.`,
+        cls: "border-cyan-400/40 bg-cyan-500/15 text-cyan-200",
+      };
+    }
+    const baseProto = fasting?.protocolId ?? profile.preferredFasting ?? "none";
+    if (baseProto === "none") {
+      return {
+        label: "Sans jeûne",
+        cls: "border-slate-500/30 bg-slate-500/10 text-slate-300",
+      };
+    }
+    return {
+      label: `Jeûne ${getProtocolSpec(baseProto).badge}`,
+      cls: "border-emerald-400/35 bg-emerald-500/15 text-emerald-200",
+    };
+  }, [activeDayOverride, fasting?.protocolId, isDayOffToday, profile.preferredFasting]);
 
   const todayLesson = useMemo(
     () => getTodayMindsetLesson(todayBalance.dateKey),
@@ -677,37 +792,56 @@ export function DashboardView({
         </div>
       )}
 
-      {/* Bandeau supérieur minimal (1 ligne) */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
+      {/* Bandeau supérieur minimal + pastilles cliquables Mode & Jeûne du jour */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
           <p className="truncate text-xs font-medium text-slate-400">
             Bonjour <strong className="text-white">{profile.name}</strong>
           </p>
-          {dietBadge && (
-            <span
-              className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${dietBadge.cls}`}
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onNavigateTab("fw_ai")}
+              className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/25"
             >
-              {dietBadge.label}
-            </span>
-          )}
+              <Sparkles className="h-3 w-3 text-emerald-300" />
+              FW AI
+            </button>
+            <button
+              type="button"
+              onClick={() => openSheet("widgets_config")}
+              className="inline-flex items-center gap-1 rounded-full border border-slate-500/25 bg-slate-500/10 px-2.5 py-1 text-[11px] font-bold text-slate-200 hover:border-emerald-400/40"
+            >
+              <SlidersHorizontal className="h-3 w-3 text-emerald-400" />
+              Widgets ({visibleWidgets.length})
+            </button>
+          </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => onNavigateTab("fw_ai")}
-            className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/25"
+            onClick={() => openSheet("diet_mode")}
+            aria-label={`Changer le mode d'alimentation (${dietBadge.label})`}
+            className={`inline-flex min-h-[32px] items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-bold transition hover:brightness-110 active:scale-[0.98] ${dietBadge.cls}`}
           >
-            <Sparkles className="h-3 w-3 text-emerald-300" />
-            FW AI
+            <span>{dietBadge.label}</span>
+            <ChevronDown className="h-3 w-3 opacity-80" />
           </button>
+
           <button
             type="button"
-            onClick={() => openSheet("widgets_config")}
-            className="inline-flex items-center gap-1 rounded-full border border-slate-500/25 bg-slate-500/10 px-2.5 py-1 text-[11px] font-bold text-slate-200 hover:border-emerald-400/40"
+            onClick={() => {
+              setDayFastingScope("today");
+              openSheet("day_fasting");
+            }}
+            aria-label={`Changer le jeûne ou passer en journée off (${dayFastingBadge.label})`}
+            className={`inline-flex min-h-[32px] items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-bold transition hover:brightness-110 active:scale-[0.98] ${dayFastingBadge.cls}`}
           >
-            <SlidersHorizontal className="h-3 w-3 text-emerald-400" />
-            Widgets ({visibleWidgets.length})
+            {isDayOffToday && <PauseCircle className="h-3 w-3 shrink-0" />}
+            <span>{dayFastingBadge.label}</span>
+            <ChevronDown className="h-3 w-3 opacity-80" />
           </button>
         </div>
       </div>
@@ -878,8 +1012,28 @@ export function DashboardView({
         </motion.button>
       </div>
 
-      {/* #3 BANDEAU JEÛNE COMPACT (1 ligne · clic -> minuteur complet) */}
-      {showFastingBanner && fasting && fasting.protocolId !== "none" && fastingLive && (
+      {/* #3 BANDEAU JEÛNE COMPACT (1 ligne · Journée Off ou chrono en direct) */}
+      {showFastingBanner && isDayOffToday && (
+        <button
+          type="button"
+          onClick={() => {
+            setDayFastingScope("today");
+            openSheet("day_fasting");
+          }}
+          className="w-full flex items-center justify-between gap-2 rounded-2xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-left transition hover:border-amber-400/70"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-200">
+              OFF
+            </span>
+            <span className="truncate text-xs font-bold text-white">
+              Journée Off · Pause aujourd&apos;hui · Reprise auto demain
+            </span>
+          </div>
+          <span className="shrink-0 text-[11px] font-bold text-amber-300">Changer →</span>
+        </button>
+      )}
+      {showFastingBanner && !isDayOffToday && fasting && fasting.protocolId !== "none" && fastingLive && (
         <button
           type="button"
           onClick={() => {
@@ -2863,6 +3017,260 @@ export function DashboardView({
             );
           })}
         </div>
+      </DetailSheet>
+
+      {/* SHEET 12 : Changer le mode d'alimentation (Cétogène, Équilibré, Rééquilibrage, etc.) */}
+      <DetailSheet
+        open={sheet === "diet_mode"}
+        onClose={() => setSheet(null)}
+        title="Mode d'alimentation"
+        subtitle="Adapte automatiquement vos macros et conseils IA"
+        size="md"
+      >
+        <div className="space-y-2.5">
+          {SPECIAL_MODE_OPTIONS.map((opt) => {
+            const active = profile.specialMode === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  triggerLightHaptic();
+                  onUpdateProfilePatch?.({ specialMode: opt.id });
+                  finishSaveAndReturnHome(`Alimentation : ${opt.badgeFr} activé`);
+                }}
+                className={`w-full rounded-2xl border p-3.5 text-left transition ${
+                  active
+                    ? "border-emerald-400 bg-emerald-500/15"
+                    : "border-slate-500/25 bg-slate-500/5 hover:border-slate-400/50"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-white">{opt.labelFr}</span>
+                  {active && (
+                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-slate-950">
+                      <Check className="h-3 w-3" />
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-[11px] text-slate-400">{opt.hintFr}</p>
+              </button>
+            );
+          })}
+        </div>
+      </DetailSheet>
+
+      {/* SHEET 13 : Adapter le jeûne aujourd'hui (Journée Off / OMAD / 16:8 / etc.) */}
+      <DetailSheet
+        open={sheet === "day_fasting"}
+        onClose={() => setSheet(null)}
+        title="Mon jeûne & ma journée"
+        subtitle="Passez en Journée Off ou changez de rythme en 1 clic"
+        size="md"
+      >
+        {profile.age < 18 || Boolean(profile.pregnant) ? (
+          <div className="space-y-3">
+            <div className="rounded-2xl border border-amber-400/35 bg-amber-500/10 p-4 text-xs leading-relaxed text-amber-100">
+              <p className="font-bold">Garde-fou santé actif</p>
+              <p className="mt-1 text-slate-300">
+                Le jeûne intermittent est désactivé avant 18 ans ou pendant une grossesse afin de préserver la croissance et vos apports nutritionnels.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => finishSaveAndReturnHome("Alimentation libre sans jeûne maintenue.")}
+              className="w-full rounded-2xl bg-emerald-500 px-4 py-3 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
+            >
+              Compris
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-500/20 bg-slate-500/10 p-1 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerLightHaptic();
+                  setDayFastingScope("today");
+                }}
+                className={`rounded-xl px-3 py-2 font-bold transition ${
+                  dayFastingScope === "today"
+                    ? "bg-emerald-500 text-slate-950"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                Aujourd&apos;hui seulement
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerLightHaptic();
+                  setDayFastingScope("default");
+                }}
+                className={`rounded-xl px-3 py-2 font-bold transition ${
+                  dayFastingScope === "default"
+                    ? "bg-emerald-500 text-slate-950"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                Par défaut (tous les jours)
+              </button>
+            </div>
+
+            {dayFastingScope === "today" && (
+              <p className="text-[11px] text-slate-400">
+                Votre protocole habituel (<strong>{fasting && fasting.protocolId !== "none" ? getProtocolSpec(fasting.protocolId).badge : "Sans jeûne"}</strong>) reste enregistré et reprendra automatiquement demain matin.
+              </p>
+            )}
+
+            {isDayOffToday ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!fasting || !onUpdateFasting) return;
+                  triggerLightHaptic();
+                  onUpdateFasting({ ...fasting, dayOverride: null });
+                  const label =
+                    fasting.protocolId !== "none"
+                      ? getProtocolSpec(fasting.protocolId).badge
+                      : "Sans jeûne";
+                  finishSaveAndReturnHome(`Protocole habituel (${label}) repris pour aujourd'hui.`);
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-4 py-3 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
+              >
+                <Check className="h-4 w-4" />
+                Reprendre mon protocole habituel (
+                {fasting && fasting.protocolId !== "none"
+                  ? getProtocolSpec(fasting.protocolId).badge
+                  : "Sans jeûne"}
+                )
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!fasting || !onUpdateFasting) return;
+                  triggerLightHaptic();
+                  onUpdateFasting({
+                    ...fasting,
+                    dayOverride: {
+                      dateKey: todayBalance.dateKey,
+                      mode: "day_off",
+                    },
+                  });
+                  finishSaveAndReturnHome(
+                    "Journée Off activée pour aujourd'hui — tous les repas sont ouverts."
+                  );
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 px-4 py-3 text-xs font-extrabold text-slate-950 hover:bg-amber-300"
+              >
+                <PauseCircle className="h-4 w-4" />
+                Passer en Journée Off (pause aujourd&apos;hui)
+              </button>
+            )}
+
+            <div>
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                {dayFastingScope === "today"
+                  ? "Ou choisir un autre jeûne pour aujourd'hui"
+                  : "Choisir votre protocole quotidien"}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {QUICK_FASTING_PROTOCOLS.map((protoId) => {
+                  const isNone = protoId === "none";
+                  const spec = isNone ? null : getProtocolSpec(protoId);
+                  const title = isNone ? "Sans jeûne" : spec!.title;
+                  const subtitle = isNone
+                    ? "Alimentation sans fenêtre horaire"
+                    : spec!.subtitle;
+                  const currentTodayProto = isDayOffToday
+                    ? null
+                    : activeDayOverride?.mode === "protocol" && activeDayOverride.protocolId
+                      ? activeDayOverride.protocolId
+                      : fasting?.protocolId ?? "none";
+                  const active =
+                    dayFastingScope === "today"
+                      ? currentTodayProto === protoId
+                      : fasting?.protocolId === protoId && !activeDayOverride;
+
+                  return (
+                    <button
+                      key={protoId}
+                      type="button"
+                      onClick={() => {
+                        if (!fasting || !onUpdateFasting) return;
+                        triggerLightHaptic();
+                        if (dayFastingScope === "today") {
+                          const matchesDefault = fasting.protocolId === protoId;
+                          onUpdateFasting({
+                            ...fasting,
+                            dayOverride: matchesDefault
+                              ? null
+                              : {
+                                  dateKey: todayBalance.dateKey,
+                                  mode: "protocol",
+                                  protocolId: protoId,
+                                },
+                          });
+                          finishSaveAndReturnHome(
+                            matchesDefault
+                              ? `Retour sur ${isNone ? "Sans jeûne" : spec!.badge} aujourd'hui.`
+                              : `${isNone ? "Sans jeûne" : spec!.badge} appliqué pour aujourd'hui.`
+                          );
+                        } else {
+                          const hours = isNone
+                            ? { fastHours: 0, eatHours: 24 }
+                            : { fastHours: spec!.fastHours, eatHours: spec!.eatHours };
+                          onUpdateFasting(
+                            {
+                              ...fasting,
+                              protocolId: protoId,
+                              fastHours: hours.fastHours,
+                              eatHours: hours.eatHours,
+                              activeStartIso: isNone ? null : fasting.activeStartIso,
+                              plannedStartIso: isNone ? null : fasting.plannedStartIso,
+                              eatingWindowStartIso: isNone ? null : fasting.eatingWindowStartIso,
+                              dayOverride: null,
+                            },
+                            protoId
+                          );
+                          finishSaveAndReturnHome(
+                            `Protocole quotidien mis à jour : ${isNone ? "Sans jeûne" : spec!.title}.`
+                          );
+                        }
+                      }}
+                      className={`rounded-2xl border p-3 text-left transition ${
+                        active
+                          ? "border-emerald-400 bg-emerald-500/15"
+                          : "border-slate-500/20 bg-slate-500/5 hover:border-slate-400/45"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-xs font-extrabold text-white">{title}</span>
+                        {active && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />}
+                      </div>
+                      <p className="mt-0.5 text-[10px] text-slate-400">{subtitle}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {onNavigateFasting && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerLightHaptic();
+                  setSheet(null);
+                  onNavigateFasting();
+                }}
+                className="w-full rounded-2xl border border-slate-500/25 bg-slate-500/10 px-4 py-2.5 text-xs font-bold text-slate-200 hover:border-emerald-400/50"
+              >
+                Ouvrir le minuteur &amp; réglages horaires complets →
+              </button>
+            )}
+          </div>
+        )}
       </DetailSheet>
     </div>
   );

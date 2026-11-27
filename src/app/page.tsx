@@ -1291,6 +1291,18 @@ export default function VitalPulseApp() {
                 onNavigateFasting={() => navigateToTab("fasting")}
                 onSetWaterToday={setWaterTodayMl}
                 onUpdateProfilePatch={updateProfilePatch}
+                onUpdateFasting={(nextFasting, alsoSetDefaultProtocol) => {
+                  commitState((prev) => ({
+                    ...prev,
+                    fasting: nextFasting,
+                    profile: alsoSetDefaultProtocol
+                      ? sanitizeUserProfile({
+                          ...prev.profile,
+                          preferredFasting: alsoSetDefaultProtocol,
+                        })
+                      : prev.profile,
+                  }));
+                }}
                 onUpdateTodaySteps={(steps: number) => updateTodaySteps(steps, "manual")}
                 onNotifySaved={notifySavedAndScrollHome}
                 challenges={state.challenges}

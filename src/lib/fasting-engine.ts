@@ -1,4 +1,10 @@
-import { FastingConfig, FastingPhaseId, FastingProtocolId, MealType } from "@/types/vitalpulse";
+import {
+  FastingConfig,
+  FastingDayOverride,
+  FastingPhaseId,
+  FastingProtocolId,
+  MealType,
+} from "@/types/vitalpulse";
 
 export interface FastingProtocolSpec {
   id: FastingProtocolId;
@@ -393,10 +399,112 @@ function buildEatingWindowStatus(params: {
   };
 }
 
-export function computeFastingLiveStatus(
+export function toLocalDateKeyFromMs(ms: number = Date.now()): string {
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export function getActiveFastingOverrideForDate(
+  config?: FastingConfig,
+  dateKey: string = toLocalDateKeyFromMs()
+): FastingDayOverride | null {
+  if (!config?.dayOverride) return null;
+  return config.dayOverride.dateKey === dateKey ? config.dayOverride : null;
+}
+
+export function isFastingDayOffToday(
+  config?: FastingConfig,
+  dateKey: string = toLocalDateKeyFromMs()
+): boolean {
+  return getActiveFastingOverrideForDate(config, dateKey)?.mode === "day_off";
+}
+
+export function resolveEffectiveFastingConfig(
   config: FastingConfig,
+  dateKey: string = toLocalDateKeyFromMs()
+): FastingConfig {
+  const active = getActiveFastingOverrideForDate(config, dateKey);
+  if (!active) return config;
+
+  if (active.mode === "day_off") {
+    return {
+      ...config,
+      protocolId: "none",
+      fastHours: 0,
+      eatHours: 24,
+      activeStartIso: null,
+      plannedStartIso: null,
+      eatingWindowStartIso: null,
+      dailyScheduleEnabled: false,
+    };
+  }
+
+  if (active.mode === "protocol" && active.protocolId) {
+    if (active.protocolId === "none") {
+      return {
+        ...config,
+        protocolId: "none",
+        fastHours: 0,
+        eatHours: 24,
+        activeStartIso: null,
+        plannedStartIso: null,
+        eatingWindowStartIso: null,
+        dailyScheduleEnabled: false,
+      };
+    }
+    const spec = getProtocolSpec(active.protocolId);
+    const matchesOldDefault =
+      !config.eatingWindowStartHm ||
+      config.eatingWindowStartHm === getDefaultEatingStartHm(config.protocolId);
+    return {
+      ...config,
+      protocolId: active.protocolId,
+      fastHours: spec.fastHours,
+      eatHours: spec.eatHours,
+      eatingWindowStartHm:
+        active.protocolId !== config.protocolId && matchesOldDefault
+          ? getDefaultEatingStartHm(active.protocolId)
+          : config.eatingWindowStartHm,
+    };
+  }
+
+  return config;
+}
+
+export function computeFastingLiveStatus(
+  rawConfig: FastingConfig,
   nowMs: number = Date.now()
 ): FastingLiveStatus {
+  const dateKey = toLocalDateKeyFromMs(nowMs);
+  if (isFastingDayOffToday(rawConfig, dateKey)) {
+    const habitualProtocol = getProtocolSpec(rawConfig.protocolId);
+    return {
+      mode: "idle",
+      protocol: habitualProtocol,
+      targetHours: 0,
+      eatWindowHours: 24,
+      headlineFr: "Journée Off — pause bienveillante",
+      countdownLabelFr: "Pause aujourd'hui",
+      countdownHms: "OFF",
+      progress: 0,
+      elapsedHours: 0,
+      remainingHours: 0,
+      startIso: null,
+      endIso: null,
+      allowedEatSummaryFr:
+        "Journée Off active : aucune contrainte de jeûne aujourd'hui. Votre protocole habituel reprendra automatiquement demain.",
+      transitionKey: null,
+      notificationPayload: null,
+      currentPhase: FASTING_PHASES[0],
+      nextPhase: null,
+      hoursUntilNextPhase: null,
+    };
+  }
+
+  const config = resolveEffectiveFastingConfig(rawConfig, dateKey);
   const protocol = getProtocolSpec(config.protocolId);
   const targetHours = Math.max(12, Math.min(36, config.fastHours || protocol.fastHours || 16));
   const eatWindowHours =
@@ -639,14 +747,21 @@ function circularMinuteDistance(a: number, b: number): number {
  */
 export function getFastingMealSlotStatuses(
   config?: FastingConfig,
-  preferredFasting?: FastingProtocolId
+  preferredFasting?: FastingProtocolId,
+  dateKey: string = toLocalDateKeyFromMs()
 ): Record<MealType, MealSlotFastingStatus> {
+  const override = getActiveFastingOverrideForDate(config, dateKey);
+  const effectiveConfig =
+    config && override ? resolveEffectiveFastingConfig(config, dateKey) : config;
+
   const effectiveProtocolId: FastingProtocolId =
-    config?.protocolId && config.protocolId !== "none"
-      ? config.protocolId
-      : preferredFasting && preferredFasting !== "none"
-        ? preferredFasting
-        : "none";
+    override?.mode === "day_off" || (override?.mode === "protocol" && override.protocolId === "none")
+      ? "none"
+      : effectiveConfig?.protocolId && effectiveConfig.protocolId !== "none"
+        ? effectiveConfig.protocolId
+        : preferredFasting && preferredFasting !== "none"
+          ? preferredFasting
+          : "none";
 
   const makeNeutral = (): Record<MealType, MealSlotFastingStatus> => ({
     breakfast: {
@@ -697,13 +812,15 @@ export function getFastingMealSlotStatuses(
 
   const spec = getProtocolSpec(effectiveProtocolId);
   const eatHours =
-    config?.eatHours !== undefined && config.eatHours > 0 ? config.eatHours : spec.eatHours;
+    effectiveConfig?.eatHours !== undefined && effectiveConfig.eatHours > 0
+      ? effectiveConfig.eatHours
+      : spec.eatHours;
 
   if (eatHours <= 0 || eatHours >= 24) {
     return makeNeutral();
   }
 
-  const { hh, mm } = parseHmPair(config?.eatingWindowStartHm, effectiveProtocolId);
+  const { hh, mm } = parseHmPair(effectiveConfig?.eatingWindowStartHm, effectiveProtocolId);
   const eatStartMin = hh * 60 + mm;
   const eatDurationMin = Math.round(eatHours * 60);
   const eatEndMin = eatStartMin + eatDurationMin;
