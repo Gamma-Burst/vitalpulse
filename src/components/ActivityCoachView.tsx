@@ -24,6 +24,7 @@ import { detectPlatformCapabilities } from "@/lib/native-bridge";
 import { getExerciseVisualSpec, MUSCLE_LABELS_FR } from "@/lib/exercise-biomechanics";
 import { ExerciseVisualStage } from "@/components/coach/ExerciseVisualStage";
 import { MiniExerciseAvatar } from "@/components/coach/MiniExerciseAvatar";
+import { LiveSportTrackerCard } from "@/components/LiveSportTrackerCard";
 import { DetailSheet } from "@/components/ui/DetailSheet";
 import { InfoTip } from "@/components/ui/InfoTip";
 import {
@@ -295,6 +296,13 @@ export function ActivityCoachView({
 
   return (
     <div className="space-y-5">
+      <LiveSportTrackerCard
+        dateKey={todayBalance.dateKey}
+        weightKg={profile.weightKg}
+        bmrKcal={bmrKcal}
+        onLogWorkout={onLogWorkout}
+      />
+
       {showAthleticBanner && (
         <div className="vp-card-accent p-4 sm:p-5 border-amber-400/35 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

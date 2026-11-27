@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   blurActiveEditableElement,
+  getViewportScrollY,
+  scrollViewportToPosition,
   scrollViewportToTop,
   type ScrollableContainerLike,
 } from "@/lib/scroll-utils";
@@ -104,5 +106,21 @@ describe("scroll-utils (remise en haut automatique & clavier)", () => {
     });
     blurActiveEditableElement();
     expect(blurButton).not.toHaveBeenCalled();
+  });
+
+  it("lit getViewportScrollY et restaure exactement la position avec scrollViewportToPosition", () => {
+    const winScrollTo = vi.fn();
+    vi.stubGlobal("window", {
+      scrollY: 642,
+      scrollTo: winScrollTo,
+    });
+    expect(getViewportScrollY()).toBe(642);
+
+    scrollViewportToPosition(642);
+    expect(winScrollTo).toHaveBeenCalledWith({
+      top: 642,
+      left: 0,
+      behavior: "auto",
+    });
   });
 });

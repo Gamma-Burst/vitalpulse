@@ -91,7 +91,12 @@ import {
 } from "@/lib/billing-bridge";
 import { GlossaryPortalHost, openGlossaryCatalog } from "@/components/ui/InfoTip";
 import { parseAppleWatchSyncParams } from "@/lib/wearables-bridge";
-import { blurActiveEditableElement, scrollViewportToTop } from "@/lib/scroll-utils";
+import {
+  blurActiveEditableElement,
+  getViewportScrollY,
+  scrollViewportToPosition,
+  scrollViewportToTop,
+} from "@/lib/scroll-utils";
 import {
   BloodPanelEntry,
   BodyMeasurementEntry,
@@ -154,6 +159,25 @@ export default function VitalPulseApp() {
   const [subscriptionReasonFr, setSubscriptionReasonFr] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const savedNoticeTimerRef = useRef<number | null>(null);
+  const tabScrollPositionsRef = useRef<Partial<Record<TabId, number>>>({});
+  const skipNextRestoreRef = useRef(false);
+
+  const navigateToTab = useCallback(
+    (nextTab: TabId, options?: { scrollToTop?: boolean }) => {
+      blurActiveEditableElement();
+      if (nextTab === activeTab) {
+        tabScrollPositionsRef.current[activeTab] = 0;
+        scrollViewportToTop({ smooth: true });
+        return;
+      }
+      tabScrollPositionsRef.current[activeTab] = options?.scrollToTop ? 0 : getViewportScrollY();
+      if (options?.scrollToTop) {
+        skipNextRestoreRef.current = true;
+      }
+      setActiveTab(nextTab);
+    },
+    [activeTab]
+  );
 
   const notifySavedAndScrollHome = useCallback((messageFr: string) => {
     blurActiveEditableElement();
@@ -165,7 +189,6 @@ export default function VitalPulseApp() {
       setSavedNotice(null);
       savedNoticeTimerRef.current = null;
     }, 4000);
-    scrollViewportToTop({ smooth: true });
   }, []);
 
   useEffect(() => {
@@ -367,7 +390,13 @@ export default function VitalPulseApp() {
   }, [theme]);
 
   useEffect(() => {
-    scrollViewportToTop({ smooth: false });
+    if (skipNextRestoreRef.current) {
+      skipNextRestoreRef.current = false;
+      scrollViewportToTop({ smooth: false });
+      return;
+    }
+    const savedTop = tabScrollPositionsRef.current[activeTab] ?? 0;
+    scrollViewportToPosition(savedTop, { smooth: false });
   }, [activeTab]);
 
   function commitState(updater: (prev: VitalPulseState) => VitalPulseState) {
@@ -816,7 +845,7 @@ export default function VitalPulseApp() {
                     type="button"
                     onClick={() => {
                       triggerLightHaptic();
-                      setActiveTab(t.id);
+                      navigateToTab(t.id);
                     }}
                     className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
                       active
@@ -948,7 +977,7 @@ export default function VitalPulseApp() {
                 type="button"
                 onClick={() => {
                   triggerLightHaptic();
-                  setActiveTab("profile");
+                  navigateToTab("profile");
                 }}
                 aria-label="Profil & Défis"
                 className={`flex h-8 w-8 items-center justify-center rounded-xl border ${
@@ -1045,7 +1074,7 @@ export default function VitalPulseApp() {
               <div
                 role="status"
                 aria-live="polite"
-                className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-emerald-400/50 bg-emerald-500/15 px-4 py-3 text-xs font-semibold text-emerald-100 shadow-lg"
+                className="fixed top-3 inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:min-w-[340px] sm:max-w-lg z-50 flex items-center justify-between gap-3 rounded-2xl border border-emerald-400/60 bg-slate-950/95 backdrop-blur-md px-4 py-3 text-xs font-semibold text-emerald-100 shadow-2xl"
               >
                 <span>✓ {savedNotice}</span>
                 <button
@@ -1123,7 +1152,7 @@ export default function VitalPulseApp() {
                   <button
                     type="button"
                     onClick={() => {
-                      setActiveTab("fasting");
+                      navigateToTab("fasting");
                       setFastingBannerAlert(null);
                     }}
                     className="rounded-xl bg-emerald-500 px-3 py-1.5 font-bold text-slate-950 hover:bg-emerald-400"
@@ -1178,11 +1207,11 @@ export default function VitalPulseApp() {
                 }}
                 onNavigateTab={(tab, subTab) => {
                   if (subTab) setBodyLabSubTab(subTab);
-                  setActiveTab(tab);
+                  navigateToTab(tab);
                 }}
                 onSelectMealToInspect={(mealId) => {
                   setHighlightedMealId(mealId);
-                  setActiveTab("scanner");
+                  navigateToTab("scanner");
                 }}
                 onSwitchToRealProfile={() => setShowOnboardingOverride(true)}
                 latestMeasurement={latestMeasurement}
@@ -1215,7 +1244,7 @@ export default function VitalPulseApp() {
                     };
                   })
                 }
-                onNavigateFasting={() => setActiveTab("fasting")}
+                onNavigateFasting={() => navigateToTab("fasting")}
                 onSetWaterToday={setWaterTodayMl}
                 onUpdateProfilePatch={updateProfilePatch}
                 onUpdateTodaySteps={(steps: number) => updateTodaySteps(steps, "manual")}
@@ -1236,7 +1265,7 @@ export default function VitalPulseApp() {
                 }
                 onOpenWrittenMeal={() => {
                   setScannerEntryMode("text");
-                  setActiveTab("scanner");
+                  navigateToTab("scanner");
                 }}
               />
             )}
@@ -1547,7 +1576,7 @@ export default function VitalPulseApp() {
             type="button"
             onClick={() => {
               triggerLightHaptic();
-              setActiveTab("dashboard");
+              navigateToTab("dashboard");
             }}
             className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[44px] ${
               activeTab === "dashboard" ? "text-emerald-400" : "text-slate-400"
@@ -1561,7 +1590,7 @@ export default function VitalPulseApp() {
             type="button"
             onClick={() => {
               triggerLightHaptic();
-              setActiveTab("scanner");
+              navigateToTab("scanner");
             }}
             className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[44px] ${
               isPlateTab ? "text-emerald-400" : "text-slate-400"
@@ -1587,7 +1616,7 @@ export default function VitalPulseApp() {
             type="button"
             onClick={() => {
               triggerLightHaptic();
-              setActiveTab("fasting");
+              navigateToTab("fasting");
             }}
             className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[44px] ${
               activeTab === "fasting" ? "text-amber-300" : "text-slate-400"
@@ -1601,7 +1630,7 @@ export default function VitalPulseApp() {
             type="button"
             onClick={() => {
               triggerLightHaptic();
-              setActiveTab("bodylab");
+              navigateToTab("bodylab");
             }}
             className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[44px] ${
               activeTab === "bodylab" ? "text-emerald-400" : "text-slate-400"
@@ -1618,21 +1647,21 @@ export default function VitalPulseApp() {
           onClose={() => setQuickActionsOpen(false)}
           onScanMeal={() => {
             setScannerEntryMode("photo");
-            setActiveTab("scanner");
+            navigateToTab("scanner");
           }}
           onWriteMeal={() => {
             setScannerEntryMode("text");
-            setActiveTab("scanner");
+            navigateToTab("scanner");
           }}
           onScanBarcode={() => setBarcodeOpen(true)}
-          onOpenFridge={() => setActiveTab("fridge")}
-          onOpenFasting={() => setActiveTab("fasting")}
+          onOpenFridge={() => navigateToTab("fridge")}
+          onOpenFasting={() => navigateToTab("fasting")}
           onAddWater250={() => addWaterMl(250)}
           onOpenWearables={() => setWearablesOpen(true)}
           onOpenGoals={() => setGoalsModalOpen(true)}
-          onOpenFwAi={() => setActiveTab("fw_ai")}
-          onOpenActivity={() => setActiveTab("activity")}
-          onOpenMedical={() => setActiveTab("medical")}
+          onOpenFwAi={() => navigateToTab("fw_ai")}
+          onOpenActivity={() => navigateToTab("activity")}
+          onOpenMedical={() => navigateToTab("medical")}
           onOpenGlossary={() => openGlossaryCatalog()}
           waterTodayMl={todayBalance.waterMl}
         />

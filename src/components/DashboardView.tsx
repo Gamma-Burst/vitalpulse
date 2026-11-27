@@ -7,18 +7,24 @@ import {
   Camera,
   Check,
   ChefHat,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Droplets,
   FlaskConical,
+  HeartPulse,
   Image as ImageIcon,
   PenLine,
+  Play,
   Plus,
   Ruler,
+  Scale,
   ScanBarcode,
   SlidersHorizontal,
   Sparkles,
   Trash2,
   Trophy,
+  Utensils,
   Watch,
 } from "lucide-react";
 import {
@@ -72,6 +78,28 @@ export type DashboardTabTarget =
   | "profile"
   | "medical"
   | "fw_ai";
+
+export type HomeCategory = "all" | "weight" | "nutrition" | "sport" | "health";
+
+const HOME_CATEGORIES: Array<{
+  id: HomeCategory;
+  labelFr: string;
+  emoji: string;
+}> = [
+  { id: "all", labelFr: "Tout", emoji: "✨" },
+  { id: "weight", labelFr: "Perdre du poids", emoji: "⚖️" },
+  { id: "nutrition", labelFr: "Nutrition & Diète", emoji: "🥗" },
+  { id: "sport", labelFr: "Sport & Sorties", emoji: "🏃" },
+  { id: "health", labelFr: "Santé & Coach", emoji: "❤️" },
+];
+
+const CATEGORY_WIDGETS: Record<HomeCategory, DashboardWidgetId[] | null> = {
+  all: null,
+  weight: ["weight_ema", "fasting", "weekly_bank", "body_blood"],
+  nutrition: ["barcode_meals", "hydration", "fasting", "micronutrients", "weekly_bank"],
+  sport: ["steps_watch"],
+  health: ["body_blood", "mindset_coach", "micronutrients", "hydration"],
+};
 
 export interface DashboardViewProps {
   profile: UserProfile;
@@ -272,6 +300,29 @@ export function DashboardView({
     String(profile.dailyCalorieGoalOverride ?? anthro.targetIntakeKcal)
   );
   const [sheetFeedback, setSheetFeedback] = useState<string | null>(null);
+  const [homeCategory, setHomeCategory] = useState<HomeCategory>("all");
+  const [showScienceBar, setShowScienceBar] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = window.sessionStorage?.getItem("fw_home_category") as HomeCategory | null;
+      if (saved && ["all", "weight", "nutrition", "sport", "health"].includes(saved)) {
+        setHomeCategory(saved);
+      }
+    } catch {
+      // noop
+    }
+  }, []);
+
+  function selectHomeCategory(cat: HomeCategory) {
+    triggerLightHaptic();
+    setHomeCategory(cat);
+    try {
+      window.sessionStorage?.setItem("fw_home_category", cat);
+    } catch {
+      // noop
+    }
+  }
 
   useEffect(() => {
     if (sheet !== "hydration") {
@@ -502,6 +553,23 @@ export function DashboardView({
   );
   const visibleWidgets =
     enabledWidgets.length > 0 ? enabledWidgets : DEFAULT_FALLBACK_WIDGETS;
+  const catAllow = CATEGORY_WIDGETS[homeCategory];
+  const catFiltered = catAllow
+    ? catAllow.filter((id) => visibleWidgets.includes(id))
+    : visibleWidgets;
+  const displayedWidgets =
+    catAllow && catFiltered.length === 0 ? catAllow : catFiltered;
+  const showEnergyHero =
+    homeCategory === "all" || homeCategory === "weight" || homeCategory === "nutrition";
+  const showQuickMealBar =
+    homeCategory === "all" || homeCategory === "nutrition";
+  const showSportLauncher =
+    homeCategory === "all" || homeCategory === "sport";
+  const showFastingBanner =
+    homeCategory === "all" || homeCategory === "weight" || homeCategory === "nutrition";
+  const showGoalsBlock =
+    (homeCategory === "all" || homeCategory === "weight" || homeCategory === "sport") &&
+    (Boolean(onOpenGoalsModal) || challenges.length > 0);
 
   const hasSafetyFlags =
     Boolean(latestBloodPanel?.analysis.criticalFlags?.length) ||
@@ -679,8 +747,36 @@ export function DashboardView({
         </div>
       </div>
 
+      {/* Catégories Accueil rapides (Perdre du poids · Nutrition · Sport · Santé) */}
+      <div
+        role="tablist"
+        aria-label="Catégories de l'accueil"
+        className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar"
+      >
+        {HOME_CATEGORIES.map((cat) => {
+          const active = homeCategory === cat.id;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => selectHomeCategory(cat.id)}
+              className={`shrink-0 inline-flex items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-xs font-extrabold transition ${
+                active
+                  ? "border-emerald-400 bg-emerald-500 text-slate-950 shadow-sm"
+                  : "border-slate-500/25 bg-slate-500/10 text-slate-200 hover:border-emerald-400/45"
+              }`}
+            >
+              <span>{cat.emoji}</span>
+              <span>{cat.labelFr}</span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Bandeau temps réel Jeûne / Fenêtre repas autorisée */}
-      {fasting && fasting.protocolId !== "none" && fastingLive && (
+      {showFastingBanner && fasting && fasting.protocolId !== "none" && fastingLive && (
         <div
           className={`flex flex-wrap items-center justify-between gap-3 rounded-3xl border px-4 py-3 transition-all ${
             fastingLive.mode === "eating_window"
@@ -753,6 +849,7 @@ export function DashboardView({
       )}
 
       {/* HERO ENERGIE LEAN : 1 Orbe + 3 chiffres + 3 barres macro -> clic = DetailSheet complet */}
+      {showEnergyHero && (
       <motion.section
         initial={shouldReduceMotion ? undefined : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
@@ -782,18 +879,18 @@ export function DashboardView({
                 </div>
                 <div>
                   <p className="text-[11px] text-slate-400">
-                    Métab. base (MB) <InfoTip term="bmr" />
+                    Brûlé au repos <InfoTip term="bmr" />
                   </p>
                   <p className="font-display text-lg font-extrabold text-violet-300 tabular-nums">
                     {anthro.bmrKcal.toLocaleString("fr-FR")}{" "}
                     <span className="text-[11px] font-normal text-slate-400">kcal</span>
                   </p>
                   <p className="text-[10px] text-slate-400 tabular-nums">
-                    {bmrBreakdown.bmrSharePct}% de la dépense
+                    {bmrBreakdown.bmrSharePct}% au repos (MB)
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] text-slate-400">Dépense totale (DET)</p>
+                  <p className="text-[11px] text-slate-400">Brûlé aujourd&apos;hui</p>
                   <p className="font-display text-lg font-extrabold text-emerald-300 tabular-nums">
                     {todayBalance.totalExpenditureKcal.toLocaleString("fr-FR")}{" "}
                     <span className="text-[11px] font-normal text-slate-400">kcal</span>
@@ -804,7 +901,7 @@ export function DashboardView({
                 </div>
                 <div>
                   <p className="text-[11px] text-slate-400">
-                    Déficit / Bilan <InfoTip term="net_balance" />
+                    Écart du jour <InfoTip term="net_balance" />
                   </p>
                   <p
                     className={`font-display text-lg font-extrabold tabular-nums ${
@@ -818,73 +915,91 @@ export function DashboardView({
                   </p>
                   <p className="text-[10px] text-slate-400 tabular-nums">
                     {todayBalance.intakeKcal > 0
-                      ? `vs MB : ${bmrBreakdown.balanceVsBmrKcal >= 0 ? "+" : ""}${bmrBreakdown.balanceVsBmrKcal} kcal`
-                      : `MB seul : −${anthro.bmrKcal} kcal`}
+                      ? `vs repos : ${bmrBreakdown.balanceVsBmrKcal >= 0 ? "+" : ""}${bmrBreakdown.balanceVsBmrKcal} kcal`
+                      : `Repos seul : −${anthro.bmrKcal} kcal`}
                   </p>
                 </div>
               </div>
 
-              {/* Barre scientifique du début : Métabolisme de base (MB) + Activité vs Mangé & Déficit */}
-              <div className="rounded-2xl border border-violet-400/20 bg-slate-950/55 p-3 space-y-2">
+              {/* Barre scientifique repliable : allège l'écran d'accueil sans perdre le détail */}
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="rounded-2xl border border-violet-400/25 bg-slate-950/65 p-3 space-y-2"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="font-bold text-violet-200">
-                    Repère scientifique · {bmrBreakdown.zoneLabelFr}
+                  <span className="font-bold text-violet-100">
+                    {bmrBreakdown.zoneLabelFr}
                   </span>
-                  <span className="text-[10px] text-slate-400">
-                    Mifflin-St Jeor · EFSA 2013 (Henry {anthro.bmrHenryKcal ?? anthro.bmrKcal} kcal) · ANSES · NIH
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setShowScienceBar((v) => !v)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setShowScienceBar((v) => !v);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-violet-300/35 bg-violet-500/15 px-2.5 py-0.5 text-[10px] font-bold text-violet-100 cursor-pointer hover:bg-violet-500/25"
+                  >
+                    {showScienceBar ? "Masquer détail scientifique" : "Détail scientifique (MB · EFSA · ANSES)"}
+                    {showScienceBar ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
                   </span>
                 </div>
 
-                {/* Bande 1 : MB (violet) + Activité/TEF (émeraude) */}
-                <div className="relative h-3 w-full overflow-hidden rounded-full bg-slate-800/90">
-                  <div
-                    className="absolute inset-y-0 left-0 bg-violet-500/85"
-                    style={{ width: `${bmrWidthPct}%` }}
-                  />
-                  <div
-                    className="absolute inset-y-0 bg-emerald-500/85"
-                    style={{ left: `${bmrWidthPct}%`, width: `${actWidthPct}%` }}
-                  />
-                  <div
-                    className="absolute inset-y-0 w-0.5 bg-white/90"
-                    style={{ left: `${bmrWidthPct}%` }}
-                    title={`Métabolisme de base : ${anthro.bmrKcal} kcal`}
-                  />
-                </div>
-
-                {/* Bande 2 : Apports mangés vs Seuil MB */}
-                <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-slate-800/75">
-                  <div
-                    className={`absolute inset-y-0 left-0 rounded-full ${
-                      todayBalance.intakeKcal === 0
-                        ? "bg-slate-600"
-                        : todayBalance.intakeKcal < anthro.bmrKcal
-                          ? "bg-amber-400"
-                          : todayBalance.netBalanceKcal <= 0
-                            ? "bg-cyan-400"
-                            : "bg-rose-400"
-                    }`}
-                    style={{ width: `${Math.max(todayBalance.intakeKcal > 0 ? 2 : 0, intakeWidthPct)}%` }}
-                  />
-                  <div
-                    className="absolute inset-y-0 w-0.5 bg-violet-300"
-                    style={{ left: `${bmrWidthPct}%` }}
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-300">
-                  <span>
-                    <span className="inline-block h-2 w-2 rounded-xs bg-violet-400 mr-1" />
-                    MB repos {anthro.bmrKcal} +{" "}
-                    <span className="inline-block h-2 w-2 rounded-xs bg-emerald-400 mx-1" />
-                    Activité/TEF {bmrBreakdown.activityAboveBmrKcal} ={" "}
-                    <strong className="text-white">{todayBalance.totalExpenditureKcal} kcal</strong>
-                  </span>
-                  <span>
-                    <span className="inline-block h-2 w-2 rounded-xs bg-cyan-400 mr-1" />
-                    {bmrBreakdown.scientificNoteFr}
-                  </span>
-                </div>
+                {showScienceBar && (
+                  <>
+                    <div className="text-[10px] text-slate-400">
+                      Mifflin-St Jeor · EFSA 2013 (Henry {anthro.bmrHenryKcal ?? anthro.bmrKcal} kcal) · ANSES · NIH
+                    </div>
+                    <div className="relative h-3 w-full overflow-hidden rounded-full bg-slate-800/90">
+                      <div
+                        className="absolute inset-y-0 left-0 bg-violet-500/85"
+                        style={{ width: `${bmrWidthPct}%` }}
+                      />
+                      <div
+                        className="absolute inset-y-0 bg-emerald-500/85"
+                        style={{ left: `${bmrWidthPct}%`, width: `${actWidthPct}%` }}
+                      />
+                      <div
+                        className="absolute inset-y-0 w-0.5 bg-white/90"
+                        style={{ left: `${bmrWidthPct}%` }}
+                        title={`Métabolisme de base : ${anthro.bmrKcal} kcal`}
+                      />
+                    </div>
+                    <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-slate-800/75">
+                      <div
+                        className={`absolute inset-y-0 left-0 rounded-full ${
+                          todayBalance.intakeKcal === 0
+                            ? "bg-slate-600"
+                            : todayBalance.intakeKcal < anthro.bmrKcal
+                              ? "bg-amber-400"
+                              : todayBalance.netBalanceKcal <= 0
+                                ? "bg-cyan-400"
+                                : "bg-rose-400"
+                        }`}
+                        style={{ width: `${Math.max(todayBalance.intakeKcal > 0 ? 2 : 0, intakeWidthPct)}%` }}
+                      />
+                      <div
+                        className="absolute inset-y-0 w-0.5 bg-violet-300"
+                        style={{ left: `${bmrWidthPct}%` }}
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-300">
+                      <span>
+                        <span className="inline-block h-2 w-2 rounded-xs bg-violet-400 mr-1" />
+                        MB repos {anthro.bmrKcal} +{" "}
+                        <span className="inline-block h-2 w-2 rounded-xs bg-emerald-400 mx-1" />
+                        Activité/TEF {bmrBreakdown.activityAboveBmrKcal} ={" "}
+                        <strong className="text-white">{todayBalance.totalExpenditureKcal} kcal</strong>
+                      </span>
+                      <span>
+                        <span className="inline-block h-2 w-2 rounded-xs bg-cyan-400 mr-1" />
+                        {bmrBreakdown.scientificNoteFr}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* 3 Barres Macro GPU scaleX */}
@@ -948,8 +1063,79 @@ export function DashboardView({
           </div>
         </button>
       </motion.section>
+      )}
+
+      {/* Lanceur Direct Activité Sportive (Course · Vélo · Marche · Bip & Coach vocal chaque km) */}
+      {showSportLauncher && (
+        <button
+          type="button"
+          onClick={() => {
+            triggerLightHaptic();
+            onNavigateTab("activity");
+          }}
+          className="vp-card w-full flex flex-wrap items-center justify-between gap-3 rounded-3xl border-emerald-400/40 bg-emerald-500/10 px-4 py-3.5 text-left hover:border-emerald-400/75 transition"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-500 text-slate-950 shadow-md">
+              <Play className="h-4 w-4 fill-current" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-extrabold text-white">
+                Lancer une sortie sport (Course · Vélo · Marche)
+              </p>
+              <p className="text-[11px] text-emerald-200/90 truncate">
+                Chrono GPS, calories nettes en direct + bip &amp; coach vocal à chaque kilomètre
+              </p>
+            </div>
+          </div>
+          <span className="shrink-0 inline-flex items-center gap-1 rounded-2xl bg-emerald-500 px-3 py-1.5 text-xs font-extrabold text-slate-950">
+            Démarrer
+            <ChevronRight className="h-3.5 w-3.5" />
+          </span>
+        </button>
+      )}
+
+      {/* Accès directs Santé & Coach quand catégorie Santé sélectionnée */}
+      {homeCategory === "health" && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button
+            type="button"
+            onClick={() => onNavigateTab("fw_ai")}
+            className="vp-card flex items-center justify-between rounded-2xl border-emerald-400/35 p-3.5 text-left hover:border-emerald-400/65"
+          >
+            <div>
+              <p className="text-xs font-extrabold text-white">Coach FW AI</p>
+              <p className="text-[11px] text-slate-400">Questions nutrition &amp; bilans</p>
+            </div>
+            <Sparkles className="h-4 w-4 text-emerald-300" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateTab("bodylab", "blood")}
+            className="vp-card flex items-center justify-between rounded-2xl border-rose-400/35 p-3.5 text-left hover:border-rose-400/65"
+          >
+            <div>
+              <p className="text-xs font-extrabold text-white">Analyse Bilan Sanguin</p>
+              <p className="text-[11px] text-slate-400">Glycémie, lipides, foie &amp; rein</p>
+            </div>
+            <HeartPulse className="h-4 w-4 text-rose-300" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateTab("medical")}
+            className="vp-card flex items-center justify-between rounded-2xl border-cyan-400/35 p-3.5 text-left hover:border-cyan-400/65"
+          >
+            <div>
+              <p className="text-xs font-extrabold text-white">Veille Scientifique</p>
+              <p className="text-[11px] text-slate-400">Études PubMed, OMS &amp; ANSES</p>
+            </div>
+            <FlaskConical className="h-4 w-4 text-cyan-300" />
+          </button>
+        </div>
+      )}
 
       {/* Raccourcis rapides Écrit (Gratuit) / Photo / Code-barres / Frigo */}
+      {showQuickMealBar && (
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <button
           type="button"
@@ -1003,9 +1189,10 @@ export function DashboardView({
           <span className="truncate">Photo Frigo</span>
         </button>
       </div>
+      )}
 
       {/* MES OBJECTIFS PERSONNELS & FÉLICITATIONS (1 clic depuis l'Accueil) */}
-      {(onOpenGoalsModal || challenges.length > 0) && (() => {
+      {showGoalsBlock && (() => {
         const activeGoals = challenges.filter((c) => c.active);
         const reachedTodayCount = activeGoals.filter(
           (c) => goalEvaluations[c.id]?.reachedToday
@@ -1140,7 +1327,7 @@ export function DashboardView({
 
       {/* GRILLE BENTO DES WIDGETS PERSONNALISABLES (Lean : 1 icône animée + 1 chiffre clé) */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        {visibleWidgets.includes("fasting") && (
+        {displayedWidgets.includes("fasting") && (
           <button
             type="button"
             onClick={() => openSheet("fasting")}
@@ -1195,7 +1382,7 @@ export function DashboardView({
           </button>
         )}
 
-        {visibleWidgets.includes("hydration") && (
+        {displayedWidgets.includes("hydration") && (
           <div className="vp-card flex flex-col justify-between gap-2 rounded-3xl p-4">
             <button
               type="button"
@@ -1240,7 +1427,7 @@ export function DashboardView({
           </div>
         )}
 
-        {visibleWidgets.includes("steps_watch") && (
+        {displayedWidgets.includes("steps_watch") && (
           <button
             type="button"
             onClick={() => openSheet("steps_watch")}
@@ -1272,7 +1459,7 @@ export function DashboardView({
           </button>
         )}
 
-        {visibleWidgets.includes("weight_ema") && (
+        {displayedWidgets.includes("weight_ema") && (
           <button
             type="button"
             onClick={() => openSheet("weight_ema")}
@@ -1286,19 +1473,19 @@ export function DashboardView({
             </div>
             <div>
               <p className="text-[11px] font-semibold text-slate-400">
-                Poids lissé EMA <InfoTip term="weight_ema" />
+                Tendance poids <InfoTip term="weight_ema" />
               </p>
               <p className="font-display text-lg font-extrabold text-white tabular-nums">
                 {formatDecimalFr(profile.weightKg)} kg
               </p>
               <p className="mt-0.5 truncate text-[11px] text-slate-400">
-                {scaleDecoder?.triggered ? scaleDecoder.headlineFr : "Courbe anti-yo-yo"}
+                {scaleDecoder?.triggered ? scaleDecoder.headlineFr : "Courbe lissée sans yo-yo"}
               </p>
             </div>
           </button>
         )}
 
-        {visibleWidgets.includes("barcode_meals") && (
+        {displayedWidgets.includes("barcode_meals") && (
           <button
             type="button"
             onClick={() => openSheet("barcode_meals")}
@@ -1311,18 +1498,18 @@ export function DashboardView({
               </span>
             </div>
             <div>
-              <p className="text-[11px] font-semibold text-slate-400">Assiettes &amp; Scan</p>
+              <p className="text-[11px] font-semibold text-slate-400">Mes Repas &amp; Scan</p>
               <p className="font-display text-lg font-extrabold text-white tabular-nums">
                 {todayBalance.mealsCount} repas
               </p>
               <p className="mt-0.5 truncate text-[11px] text-slate-400">
-                Par écrit (gratuit) + photo + EAN
+                Écrit (gratuit), photo &amp; code-barres
               </p>
             </div>
           </button>
         )}
 
-        {visibleWidgets.includes("body_blood") && (
+        {displayedWidgets.includes("body_blood") && (
           <button
             type="button"
             onClick={() => openSheet("body_blood")}
@@ -1348,7 +1535,7 @@ export function DashboardView({
           </button>
         )}
 
-        {visibleWidgets.includes("micronutrients") && (
+        {displayedWidgets.includes("micronutrients") && (
           <button
             type="button"
             onClick={() => openSheet("micronutrients")}
@@ -1392,7 +1579,7 @@ export function DashboardView({
           </button>
         )}
 
-        {visibleWidgets.includes("weekly_bank") && (
+        {displayedWidgets.includes("weekly_bank") && (
           <button
             type="button"
             onClick={() => openSheet("weekly_bank")}
@@ -1404,20 +1591,20 @@ export function DashboardView({
             </div>
             <div>
               <p className="text-[11px] font-semibold text-slate-400">
-                Banque hebdo <InfoTip term="weekly_bank" />
+                Marge plaisir 7j <InfoTip term="weekly_bank" />
               </p>
               <p className="font-display text-lg font-extrabold text-white tabular-nums">
                 {weeklyBank.pleasureMarginKcal >= 0 ? "+" : ""}
                 {weeklyBank.pleasureMarginKcal} kcal
               </p>
               <p className="mt-0.5 truncate text-[11px] text-slate-400">
-                Marge plaisir &amp; équilibre
+                Équilibre &amp; écarts sur la semaine
               </p>
             </div>
           </button>
         )}
 
-        {visibleWidgets.includes("mindset_coach") && (
+        {displayedWidgets.includes("mindset_coach") && (
           <button
             type="button"
             onClick={() => openSheet("mindset_coach")}
