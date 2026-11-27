@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MotionConfig } from "framer-motion";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { SPRING_PILL, SPRING_SNAPPY } from "@/components/ui/MotionPrimitives";
 import {
   Activity,
   BookOpen,
@@ -847,14 +848,21 @@ export default function VitalPulseApp() {
                       triggerLightHaptic();
                       navigateToTab(t.id);
                     }}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
+                    className={`relative overflow-hidden w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
                       active
-                        ? "bg-emerald-500 text-slate-950 font-semibold"
+                        ? "text-slate-950 font-semibold"
                         : "text-slate-300 hover:bg-slate-500/10"
                     }`}
                   >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span>{t.label}</span>
+                    {active && (
+                      <motion.span
+                        layoutId="desktop-nav-pill"
+                        transition={SPRING_PILL}
+                        className="absolute inset-0 rounded-xl bg-emerald-500"
+                      />
+                    )}
+                    <Icon className="relative z-10 w-4 h-4 shrink-0" />
+                    <span className="relative z-10">{t.label}</span>
                   </button>
                 );
               })}
@@ -1024,13 +1032,20 @@ export default function VitalPulseApp() {
                     setScannerEntryMode("text");
                     setActiveTab("scanner");
                   }}
-                  className={`rounded-xl py-2 px-1 transition ${
+                  className={`relative overflow-hidden rounded-xl py-2 px-1 transition ${
                     activeTab === "scanner" && scannerEntryMode === "text"
-                      ? "bg-emerald-500 text-slate-950"
+                      ? "text-slate-950"
                       : "text-emerald-300"
                   }`}
                 >
-                  Par écrit
+                  {activeTab === "scanner" && scannerEntryMode === "text" && (
+                    <motion.span
+                      layoutId="plate-subnav-pill"
+                      transition={SPRING_PILL}
+                      className="absolute inset-0 rounded-xl bg-emerald-500"
+                    />
+                  )}
+                  <span className="relative z-10">Par écrit</span>
                 </button>
                 <button
                   type="button"
@@ -1038,24 +1053,38 @@ export default function VitalPulseApp() {
                     setScannerEntryMode("photo");
                     setActiveTab("scanner");
                   }}
-                  className={`rounded-xl py-2 px-1 transition ${
+                  className={`relative overflow-hidden rounded-xl py-2 px-1 transition ${
                     activeTab === "scanner" && scannerEntryMode === "photo"
-                      ? "bg-emerald-500 text-slate-950"
+                      ? "text-slate-950"
                       : "text-slate-300"
                   }`}
                 >
-                  Photo Plat
+                  {activeTab === "scanner" && scannerEntryMode === "photo" && (
+                    <motion.span
+                      layoutId="plate-subnav-pill"
+                      transition={SPRING_PILL}
+                      className="absolute inset-0 rounded-xl bg-emerald-500"
+                    />
+                  )}
+                  <span className="relative z-10">Photo Plat</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab("fridge")}
-                  className={`rounded-xl py-2 px-1 transition ${
+                  className={`relative overflow-hidden rounded-xl py-2 px-1 transition ${
                     activeTab === "fridge"
-                      ? "bg-emerald-500 text-slate-950"
+                      ? "text-slate-950"
                       : "text-slate-300"
                   }`}
                 >
-                  Frigo
+                  {activeTab === "fridge" && (
+                    <motion.span
+                      layoutId="plate-subnav-pill"
+                      transition={SPRING_PILL}
+                      className="absolute inset-0 rounded-xl bg-emerald-500"
+                    />
+                  )}
+                  <span className="relative z-10">Frigo</span>
                 </button>
                 <button
                   type="button"
@@ -1070,22 +1099,29 @@ export default function VitalPulseApp() {
           )}
 
           <main className="max-w-6xl mx-auto p-4 sm:p-6">
-            {savedNotice && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="fixed top-3 inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:min-w-[340px] sm:max-w-lg z-50 flex items-center justify-between gap-3 rounded-2xl border border-emerald-400/60 bg-slate-950/95 backdrop-blur-md px-4 py-3 text-xs font-semibold text-emerald-100 shadow-2xl"
-              >
-                <span>✓ {savedNotice}</span>
-                <button
-                  type="button"
-                  onClick={() => setSavedNotice(null)}
-                  className="rounded-lg border border-emerald-400/35 px-2 py-0.5 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/20"
+            <AnimatePresence>
+              {savedNotice && (
+                <motion.div
+                  key="saved-notice"
+                  role="status"
+                  aria-live="polite"
+                  initial={{ opacity: 0, y: -18, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -12, scale: 0.96 }}
+                  transition={SPRING_SNAPPY}
+                  className="fixed top-3 inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:min-w-[340px] sm:max-w-lg z-50 flex items-center justify-between gap-3 rounded-2xl border border-emerald-400/60 bg-slate-950/95 backdrop-blur-md px-4 py-3 text-xs font-semibold text-emerald-100 shadow-2xl"
                 >
-                  OK
-                </button>
-              </div>
-            )}
+                  <span>✓ {savedNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSavedNotice(null)}
+                    className="rounded-lg border border-emerald-400/35 px-2 py-0.5 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/20"
+                  >
+                    OK
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
             {goalCelebrationBanner && (
               <div
                 role="status"
@@ -1169,7 +1205,15 @@ export default function VitalPulseApp() {
                 </div>
               </div>
             )}
-            {activeTab === "dashboard" && (
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={activeTab}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {activeTab === "dashboard" && (
               <DashboardView
                 profile={state.profile}
                 anthro={anthro}
@@ -1563,7 +1607,9 @@ export default function VitalPulseApp() {
                   setSubscriptionOpen(true);
                 }}
               />
-            )}
+                )}
+              </motion.div>
+            </AnimatePresence>
           </main>
         </div>
 
@@ -1578,12 +1624,19 @@ export default function VitalPulseApp() {
               triggerLightHaptic();
               navigateToTab("dashboard");
             }}
-            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[44px] ${
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[44px] ${
               activeTab === "dashboard" ? "text-emerald-400" : "text-slate-400"
             }`}
           >
-            <LayoutDashboard className="w-4 h-4" />
-            <span>Accueil</span>
+            {activeTab === "dashboard" && (
+              <motion.span
+                layoutId="mobile-dock-pill"
+                transition={SPRING_PILL}
+                className="absolute inset-x-1 inset-y-0.5 rounded-2xl border border-emerald-400/35 bg-emerald-500/15"
+              />
+            )}
+            <LayoutDashboard className="relative z-10 w-4 h-4" />
+            <span className="relative z-10">Accueil</span>
           </button>
 
           <button
@@ -1592,25 +1645,34 @@ export default function VitalPulseApp() {
               triggerLightHaptic();
               navigateToTab("scanner");
             }}
-            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[44px] ${
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[44px] ${
               isPlateTab ? "text-emerald-400" : "text-slate-400"
             }`}
           >
-            <Camera className="w-4 h-4" />
-            <span>Assiette</span>
+            {isPlateTab && (
+              <motion.span
+                layoutId="mobile-dock-pill"
+                transition={SPRING_PILL}
+                className="absolute inset-x-1 inset-y-0.5 rounded-2xl border border-emerald-400/35 bg-emerald-500/15"
+              />
+            )}
+            <Camera className="relative z-10 w-4 h-4" />
+            <span className="relative z-10">Assiette</span>
           </button>
 
-          <button
+          <motion.button
             type="button"
             aria-label="Actions rapides"
+            whileTap={{ scale: 0.9 }}
+            transition={SPRING_SNAPPY}
             onClick={() => {
               triggerLightHaptic();
               setQuickActionsOpen(true);
             }}
-            className="mx-auto -mt-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/35 ring-4 ring-[var(--vp-bg)] active:scale-95 transition"
+            className="mx-auto -mt-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/35 ring-4 ring-[var(--vp-bg)]"
           >
             <Plus className="h-6 w-6 stroke-[2.6]" />
-          </button>
+          </motion.button>
 
           <button
             type="button"
@@ -1618,12 +1680,19 @@ export default function VitalPulseApp() {
               triggerLightHaptic();
               navigateToTab("fasting");
             }}
-            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[44px] ${
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[44px] ${
               activeTab === "fasting" ? "text-amber-300" : "text-slate-400"
             }`}
           >
-            <Clock className="w-4 h-4" />
-            <span>Jeûne</span>
+            {activeTab === "fasting" && (
+              <motion.span
+                layoutId="mobile-dock-pill"
+                transition={SPRING_PILL}
+                className="absolute inset-x-1 inset-y-0.5 rounded-2xl border border-amber-400/35 bg-amber-400/15"
+              />
+            )}
+            <Clock className="relative z-10 w-4 h-4" />
+            <span className="relative z-10">Jeûne</span>
           </button>
 
           <button
@@ -1632,12 +1701,19 @@ export default function VitalPulseApp() {
               triggerLightHaptic();
               navigateToTab("bodylab");
             }}
-            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[44px] ${
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[44px] ${
               activeTab === "bodylab" ? "text-emerald-400" : "text-slate-400"
             }`}
           >
-            <Sparkles className="w-4 h-4" />
-            <span>Corps</span>
+            {activeTab === "bodylab" && (
+              <motion.span
+                layoutId="mobile-dock-pill"
+                transition={SPRING_PILL}
+                className="absolute inset-x-1 inset-y-0.5 rounded-2xl border border-emerald-400/35 bg-emerald-500/15"
+              />
+            )}
+            <Sparkles className="relative z-10 w-4 h-4" />
+            <span className="relative z-10">Corps</span>
           </button>
         </nav>
 

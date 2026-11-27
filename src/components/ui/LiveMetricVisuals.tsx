@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useId } from "react";
+import React, { useEffect, useId, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { DashboardWidgetId } from "@/types/vitalpulse";
 import { clampRingProgress, computeWaterWaveGeometry } from "@/lib/ui-progressive";
+import { AnimatedNumber, SPRING_SNAPPY } from "@/components/ui/MotionPrimitives";
 
 export interface HeroEnergyOrbProps {
   consumedKcal: number;
@@ -127,7 +128,7 @@ export function HeroEnergyOrb({
             overBudget ? "text-rose-400" : "text-white"
           }`}
         >
-          {Math.abs(remaining)}
+          <AnimatedNumber value={Math.abs(remaining)} />
         </span>
         <span className="text-[11px] font-medium text-slate-400 tabular-nums">
           kcal {burnedKcal > 0 ? `+${Math.round(burnedKcal)} act.` : ""}
@@ -214,7 +215,49 @@ export function FastingHorseshoeArc({
                 stopColor={status === "eating_window" ? "#34D399" : "#2FE09B"}
               />
             </linearGradient>
+            <radialGradient id={`fast-aura-${uid}`} cx="50%" cy="50%" r="50%">
+              <stop
+                offset="0%"
+                stopColor={
+                  status === "eating_window"
+                    ? "rgba(47, 224, 155, 0.24)"
+                    : status === "fasting"
+                      ? "rgba(251, 191, 36, 0.22)"
+                      : "rgba(56, 189, 248, 0.16)"
+                }
+              />
+              <stop
+                offset="65%"
+                stopColor={
+                  status === "eating_window"
+                    ? "rgba(56, 189, 248, 0.08)"
+                    : status === "fasting"
+                      ? "rgba(47, 224, 155, 0.07)"
+                      : "rgba(56, 189, 248, 0.05)"
+                }
+              />
+              <stop offset="100%" stopColor="rgba(15, 25, 22, 0)" />
+            </radialGradient>
           </defs>
+
+          {/* Aura métabolique respirante (style Zero) */}
+          <motion.circle
+            cx={cx}
+            cy={cy}
+            r={126}
+            fill={`url(#fast-aura-${uid})`}
+            animate={
+              shouldReduceMotion
+                ? undefined
+                : { scale: [0.95, 1.04, 0.95], opacity: [0.55, 0.9, 0.55] }
+            }
+            transition={
+              shouldReduceMotion
+                ? undefined
+                : { duration: 4.8, repeat: Infinity, ease: "easeInOut" }
+            }
+            style={{ transformOrigin: `${cx}px ${cy}px` }}
+          />
 
           {/* Track fer à cheval 270° */}
           <circle
@@ -331,6 +374,146 @@ export interface LiveTileIconProps {
   ratio?: number;
   active?: boolean;
   size?: number;
+  splashTrigger?: number;
+}
+
+function HydrationTileSvg({
+  uid,
+  ratio,
+  size,
+  splashTrigger = 0,
+}: {
+  uid: string;
+  ratio: number;
+  size: number;
+  splashTrigger?: number;
+}) {
+  const shouldReduceMotion = useReducedMotion();
+  const [splashing, setSplashing] = useState(false);
+
+  useEffect(() => {
+    if (splashTrigger <= 0 || shouldReduceMotion) return;
+    setSplashing(true);
+    const t = window.setTimeout(() => setSplashing(false), 450);
+    return () => window.clearTimeout(t);
+  }, [splashTrigger, shouldReduceMotion]);
+
+  const geom = computeWaterWaveGeometry(ratio, 1);
+  const waveY = geom.levelY;
+  const amp = Math.max(geom.waveAmplitude, ratio > 0.02 && ratio < 0.98 ? 1.8 : 0);
+
+  return (
+    <motion.svg
+      width={size}
+      height={size}
+      viewBox="0 0 64 64"
+      aria-hidden="true"
+      className="shrink-0 overflow-visible"
+      animate={
+        splashing && !shouldReduceMotion
+          ? { scale: [1, 1.09, 0.96, 1] }
+          : { scale: 1 }
+      }
+      transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+      style={{ transformOrigin: "32px 32px" }}
+    >
+      <defs>
+        <clipPath id={`wclip-${uid}`}>
+          <rect x={16} y={10} width={32} height={44} rx={10} />
+        </clipPath>
+        <linearGradient id={`wgrad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#38BDF8" />
+          <stop offset="100%" stopColor="#0284C7" />
+        </linearGradient>
+      </defs>
+      <rect
+        x={16}
+        y={10}
+        width={32}
+        height={44}
+        rx={10}
+        fill="rgba(56,189,248,0.1)"
+        stroke="rgba(56,189,248,0.45)"
+        strokeWidth={2}
+      />
+      <g clipPath={`url(#wclip-${uid})`}>
+        <motion.g
+          initial={{ y: waveY - 32 }}
+          animate={{ y: waveY - 32 }}
+          transition={
+            shouldReduceMotion
+              ? { duration: 0.1 }
+              : { type: "spring", stiffness: 120, damping: 14 }
+          }
+        >
+          {/* Vague arrière-plan */}
+          <motion.g
+            animate={shouldReduceMotion ? { x: 0 } : { x: [-16, 0, -16] }}
+            transition={
+              shouldReduceMotion
+                ? undefined
+                : { duration: 4.6, repeat: Infinity, ease: "easeInOut" }
+            }
+          >
+            <path
+              d={`M 0 32 Q 16 ${32 + amp} 32 32 T 64 32 T 96 32 V 96 H 0 Z`}
+              fill="#7DD3FC"
+              opacity={0.45}
+            />
+          </motion.g>
+          {/* Vague premier plan */}
+          <motion.g
+            animate={shouldReduceMotion ? { x: 0 } : { x: [0, -16, 0] }}
+            transition={
+              shouldReduceMotion
+                ? undefined
+                : { duration: 3.2, repeat: Infinity, ease: "easeInOut" }
+            }
+          >
+            <path
+              d={`M 0 32 Q 16 ${32 - amp} 32 32 T 64 32 T 96 32 V 96 H 0 Z`}
+              fill={`url(#wgrad-${uid})`}
+              opacity={0.92}
+            />
+          </motion.g>
+        </motion.g>
+
+        {ratio > 0.1 && !shouldReduceMotion && (
+          <>
+            <motion.circle
+              cx={26}
+              cy={48}
+              r={1.6}
+              fill="rgba(255,255,255,0.65)"
+              animate={{ y: [0, -20], opacity: [0, 0.85, 0] }}
+              transition={{ duration: 2.6, repeat: Infinity, ease: "easeOut" }}
+            />
+            <motion.circle
+              cx={37}
+              cy={50}
+              r={1.3}
+              fill="rgba(224,242,254,0.7)"
+              animate={{ y: [0, -18], opacity: [0, 0.75, 0] }}
+              transition={{ duration: 2.1, delay: 0.9, repeat: Infinity, ease: "easeOut" }}
+            />
+          </>
+        )}
+      </g>
+      {splashing && !shouldReduceMotion && (
+        <motion.circle
+          cx={32}
+          cy={14}
+          r={2.5}
+          fill="#38BDF8"
+          initial={{ y: 0, opacity: 0.95, scale: 0.7 }}
+          animate={{ y: -9, opacity: 0, scale: 1.25 }}
+          transition={SPRING_SNAPPY}
+          style={{ transformOrigin: "32px 14px" }}
+        />
+      )}
+      <circle cx={26} cy={22} r={2} fill="rgba(255,255,255,0.45)" />
+    </motion.svg>
+  );
 }
 
 export function LiveTileIcon({
@@ -338,6 +521,7 @@ export function LiveTileIcon({
   ratio = 0.6,
   active = true,
   size = 44,
+  splashTrigger = 0,
 }: LiveTileIconProps) {
   const uid = useId().replace(/:/g, "");
   const shouldReduceMotion = useReducedMotion();
@@ -401,57 +585,13 @@ export function LiveTileIcon({
   }
 
   if (kind === "hydration") {
-    const geom = computeWaterWaveGeometry(rClamped, 1);
-    const waveY = geom.levelY;
     return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 64 64"
-        aria-hidden="true"
-        className="shrink-0"
-      >
-        <defs>
-          <clipPath id={`wclip-${uid}`}>
-            <rect x={16} y={10} width={32} height={44} rx={10} />
-          </clipPath>
-          <linearGradient id={`wgrad-${uid}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#38BDF8" />
-            <stop offset="100%" stopColor="#0284C7" />
-          </linearGradient>
-        </defs>
-        <rect
-          x={16}
-          y={10}
-          width={32}
-          height={44}
-          rx={10}
-          fill="rgba(56,189,248,0.1)"
-          stroke="rgba(56,189,248,0.45)"
-          strokeWidth={2}
-        />
-        <g clipPath={`url(#wclip-${uid})`}>
-          <motion.g
-            animate={
-              shouldReduceMotion
-                ? { x: 0 }
-                : { x: [0, -16, 0] }
-            }
-            transition={
-              shouldReduceMotion
-                ? undefined
-                : { duration: 3.4, repeat: Infinity, ease: "easeInOut" }
-            }
-          >
-            <path
-              d={`M 0 ${waveY} Q 16 ${waveY - geom.waveAmplitude} 32 ${waveY} T 64 ${waveY} T 96 ${waveY} V 64 H 0 Z`}
-              fill={`url(#wgrad-${uid})`}
-              opacity={0.92}
-            />
-          </motion.g>
-        </g>
-        <circle cx={26} cy={22} r={2} fill="rgba(255,255,255,0.45)" />
-      </svg>
+      <HydrationTileSvg
+        uid={uid}
+        ratio={rClamped}
+        size={size}
+        splashTrigger={splashTrigger}
+      />
     );
   }
 
@@ -533,8 +673,9 @@ export function LiveTileIcon({
           cy={24}
           r={4}
           fill="#2FE09B"
-          animate={shouldReduceMotion ? undefined : { r: [3.2, 4.8, 3.2] }}
+          animate={shouldReduceMotion ? undefined : { scale: [0.82, 1.22, 0.82] }}
           transition={{ duration: 2.2, repeat: Infinity }}
+          style={{ transformOrigin: "47px 24px" }}
         />
       </svg>
     );
@@ -574,7 +715,7 @@ export function LiveTileIcon({
           y2={32}
           stroke="#2FE09B"
           strokeWidth={2.2}
-          animate={shouldReduceMotion ? undefined : { y1: [22, 42, 22], y2: [22, 42, 22] }}
+          animate={shouldReduceMotion ? undefined : { y: [-10, 10, -10] }}
           transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
         />
       </svg>

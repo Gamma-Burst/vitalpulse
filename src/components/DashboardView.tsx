@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   AlertTriangle,
   Camera,
@@ -49,6 +49,13 @@ import { DetailSheet } from "@/components/ui/DetailSheet";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { resolveFastingProtocolGlossaryId } from "@/data/glossary-terms";
 import { HeroEnergyOrb, LiveTileIcon } from "@/components/ui/LiveMetricVisuals";
+import {
+  AnimatedNumber,
+  CelebrationBurst,
+  SPRING_GENTLE,
+  SPRING_PILL,
+  SPRING_SNAPPY,
+} from "@/components/ui/MotionPrimitives";
 import { formatDecimalFr } from "@/lib/decimal-utils";
 import {
   computeFastingLiveStatus,
@@ -302,6 +309,7 @@ export function DashboardView({
   const [sheetFeedback, setSheetFeedback] = useState<string | null>(null);
   const [homeCategory, setHomeCategory] = useState<HomeCategory>("all");
   const [showScienceBar, setShowScienceBar] = useState(false);
+  const [waterSplashTick, setWaterSplashTick] = useState(0);
 
   useEffect(() => {
     try {
@@ -762,14 +770,23 @@ export function DashboardView({
               role="tab"
               aria-selected={active}
               onClick={() => selectHomeCategory(cat.id)}
-              className={`shrink-0 inline-flex items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-xs font-extrabold transition ${
+              className={`relative overflow-hidden shrink-0 inline-flex items-center rounded-2xl border px-3.5 py-2 text-xs font-extrabold transition ${
                 active
-                  ? "border-emerald-400 bg-emerald-500 text-slate-950 shadow-sm"
+                  ? "border-emerald-400 text-slate-950"
                   : "border-slate-500/25 bg-slate-500/10 text-slate-200 hover:border-emerald-400/45"
               }`}
             >
-              <span>{cat.emoji}</span>
-              <span>{cat.labelFr}</span>
+              {active && (
+                <motion.span
+                  layoutId="home-category-pill"
+                  transition={SPRING_PILL}
+                  className="absolute inset-0 rounded-2xl bg-emerald-500 shadow-sm"
+                />
+              )}
+              <span className="relative z-10 inline-flex items-center gap-1.5">
+                <span>{cat.emoji}</span>
+                <span>{cat.labelFr}</span>
+              </span>
             </button>
           );
         })}
@@ -873,7 +890,7 @@ export function DashboardView({
                 <div>
                   <p className="text-[11px] text-slate-400">Mangé</p>
                   <p className="font-display text-lg font-extrabold text-white tabular-nums">
-                    {todayBalance.intakeKcal}{" "}
+                    <AnimatedNumber value={todayBalance.intakeKcal} />{" "}
                     <span className="text-[11px] font-normal text-slate-400">kcal</span>
                   </p>
                 </div>
@@ -892,7 +909,7 @@ export function DashboardView({
                 <div>
                   <p className="text-[11px] text-slate-400">Brûlé aujourd&apos;hui</p>
                   <p className="font-display text-lg font-extrabold text-emerald-300 tabular-nums">
-                    {todayBalance.totalExpenditureKcal.toLocaleString("fr-FR")}{" "}
+                    <AnimatedNumber value={todayBalance.totalExpenditureKcal} />{" "}
                     <span className="text-[11px] font-normal text-slate-400">kcal</span>
                   </p>
                   <p className="text-[10px] text-emerald-300/80 tabular-nums">
@@ -947,59 +964,68 @@ export function DashboardView({
                   </span>
                 </div>
 
-                {showScienceBar && (
-                  <>
-                    <div className="text-[10px] text-slate-400">
-                      Mifflin-St Jeor · EFSA 2013 (Henry {anthro.bmrHenryKcal ?? anthro.bmrKcal} kcal) · ANSES · NIH
-                    </div>
-                    <div className="relative h-3 w-full overflow-hidden rounded-full bg-slate-800/90">
-                      <div
-                        className="absolute inset-y-0 left-0 bg-violet-500/85"
-                        style={{ width: `${bmrWidthPct}%` }}
-                      />
-                      <div
-                        className="absolute inset-y-0 bg-emerald-500/85"
-                        style={{ left: `${bmrWidthPct}%`, width: `${actWidthPct}%` }}
-                      />
-                      <div
-                        className="absolute inset-y-0 w-0.5 bg-white/90"
-                        style={{ left: `${bmrWidthPct}%` }}
-                        title={`Métabolisme de base : ${anthro.bmrKcal} kcal`}
-                      />
-                    </div>
-                    <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-slate-800/75">
-                      <div
-                        className={`absolute inset-y-0 left-0 rounded-full ${
-                          todayBalance.intakeKcal === 0
-                            ? "bg-slate-600"
-                            : todayBalance.intakeKcal < anthro.bmrKcal
-                              ? "bg-amber-400"
-                              : todayBalance.netBalanceKcal <= 0
-                                ? "bg-cyan-400"
-                                : "bg-rose-400"
-                        }`}
-                        style={{ width: `${Math.max(todayBalance.intakeKcal > 0 ? 2 : 0, intakeWidthPct)}%` }}
-                      />
-                      <div
-                        className="absolute inset-y-0 w-0.5 bg-violet-300"
-                        style={{ left: `${bmrWidthPct}%` }}
-                      />
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-300">
-                      <span>
-                        <span className="inline-block h-2 w-2 rounded-xs bg-violet-400 mr-1" />
-                        MB repos {anthro.bmrKcal} +{" "}
-                        <span className="inline-block h-2 w-2 rounded-xs bg-emerald-400 mx-1" />
-                        Activité/TEF {bmrBreakdown.activityAboveBmrKcal} ={" "}
-                        <strong className="text-white">{todayBalance.totalExpenditureKcal} kcal</strong>
-                      </span>
-                      <span>
-                        <span className="inline-block h-2 w-2 rounded-xs bg-cyan-400 mr-1" />
-                        {bmrBreakdown.scientificNoteFr}
-                      </span>
-                    </div>
-                  </>
-                )}
+                <AnimatePresence initial={false}>
+                  {showScienceBar && (
+                    <motion.div
+                      key="science-bar-body"
+                      initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                      transition={SPRING_GENTLE}
+                      className="overflow-hidden space-y-2"
+                    >
+                      <div className="text-[10px] text-slate-400">
+                        Mifflin-St Jeor · EFSA 2013 (Henry {anthro.bmrHenryKcal ?? anthro.bmrKcal} kcal) · ANSES · NIH
+                      </div>
+                      <div className="relative h-3 w-full overflow-hidden rounded-full bg-slate-800/90">
+                        <div
+                          className="absolute inset-y-0 left-0 bg-violet-500/85"
+                          style={{ width: `${bmrWidthPct}%` }}
+                        />
+                        <div
+                          className="absolute inset-y-0 bg-emerald-500/85"
+                          style={{ left: `${bmrWidthPct}%`, width: `${actWidthPct}%` }}
+                        />
+                        <div
+                          className="absolute inset-y-0 w-0.5 bg-white/90"
+                          style={{ left: `${bmrWidthPct}%` }}
+                          title={`Métabolisme de base : ${anthro.bmrKcal} kcal`}
+                        />
+                      </div>
+                      <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-slate-800/75">
+                        <div
+                          className={`absolute inset-y-0 left-0 rounded-full ${
+                            todayBalance.intakeKcal === 0
+                              ? "bg-slate-600"
+                              : todayBalance.intakeKcal < anthro.bmrKcal
+                                ? "bg-amber-400"
+                                : todayBalance.netBalanceKcal <= 0
+                                  ? "bg-cyan-400"
+                                  : "bg-rose-400"
+                          }`}
+                          style={{ width: `${Math.max(todayBalance.intakeKcal > 0 ? 2 : 0, intakeWidthPct)}%` }}
+                        />
+                        <div
+                          className="absolute inset-y-0 w-0.5 bg-violet-300"
+                          style={{ left: `${bmrWidthPct}%` }}
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-300">
+                        <span>
+                          <span className="inline-block h-2 w-2 rounded-xs bg-violet-400 mr-1" />
+                          MB repos {anthro.bmrKcal} +{" "}
+                          <span className="inline-block h-2 w-2 rounded-xs bg-emerald-400 mx-1" />
+                          Activité/TEF {bmrBreakdown.activityAboveBmrKcal} ={" "}
+                          <strong className="text-white">{todayBalance.totalExpenditureKcal} kcal</strong>
+                        </span>
+                        <span>
+                          <span className="inline-block h-2 w-2 rounded-xs bg-cyan-400 mr-1" />
+                          {bmrBreakdown.scientificNoteFr}
+                        </span>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
               {/* 3 Barres Macro GPU scaleX */}
@@ -1326,7 +1352,13 @@ export function DashboardView({
       })()}
 
       {/* GRILLE BENTO DES WIDGETS PERSONNALISABLES (Lean : 1 icône animée + 1 chiffre clé) */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+      <motion.div
+        key={`bento-${homeCategory}`}
+        initial={shouldReduceMotion ? undefined : { opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={SPRING_GENTLE}
+        className="grid grid-cols-2 gap-3 lg:grid-cols-3"
+      >
         {displayedWidgets.includes("fasting") && (
           <button
             type="button"
@@ -1383,7 +1415,8 @@ export function DashboardView({
         )}
 
         {displayedWidgets.includes("hydration") && (
-          <div className="vp-card flex flex-col justify-between gap-2 rounded-3xl p-4">
+          <div className="vp-card relative overflow-hidden flex flex-col justify-between gap-2 rounded-3xl p-4">
+            <CelebrationBurst triggerKey={waterSplashTick} variant="water" />
             <button
               type="button"
               onClick={() => openSheet("hydration")}
@@ -1393,6 +1426,7 @@ export function DashboardView({
                 <LiveTileIcon
                   kind="hydration"
                   ratio={clampRingProgress(todayBalance.waterMl, anthro.targets.waterMl)}
+                  splashTrigger={waterSplashTick}
                 />
                 <span className="text-[11px] font-bold text-sky-300 tabular-nums">
                   {Math.round(
@@ -1407,23 +1441,26 @@ export function DashboardView({
                   <InfoTip term="hydration_efsa" />
                 </p>
                 <p className="font-display text-lg font-extrabold text-white tabular-nums">
-                  {todayBalance.waterMl} mL
+                  <AnimatedNumber value={todayBalance.waterMl} suffix=" mL" />
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-400">
                   Cible {anthro.targets.waterMl} mL
                 </p>
               </div>
             </button>
-            <button
+            <motion.button
               type="button"
+              whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
+              transition={SPRING_SNAPPY}
               onClick={() => {
                 triggerLightHaptic();
+                setWaterSplashTick((t) => t + 1);
                 onAddWater(250);
               }}
               className="w-full rounded-xl bg-sky-500/15 py-1.5 text-xs font-bold text-sky-300 border border-sky-400/30 hover:bg-sky-500/25"
             >
               +250 mL
-            </button>
+            </motion.button>
           </div>
         )}
 
@@ -1449,7 +1486,7 @@ export function DashboardView({
             <div>
               <p className="text-[11px] font-semibold text-slate-400">Pas &amp; Montre</p>
               <p className="font-display text-lg font-extrabold text-white tabular-nums">
-                {todayBalance.rawSteps.toLocaleString("fr-FR")}
+                <AnimatedNumber value={todayBalance.rawSteps} />
               </p>
               <p className="mt-0.5 truncate text-[11px] text-slate-400">
                 Objectif {profile.dailyStepGoal.toLocaleString("fr-FR")} ·{" "}
@@ -1624,7 +1661,7 @@ export function DashboardView({
             </div>
           </button>
         )}
-      </div>
+      </motion.div>
 
       {/* SHEET 1 : Énergie & Graphique complet */}
       <DetailSheet

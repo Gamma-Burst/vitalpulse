@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   CheckCircle2,
   MapPin,
@@ -11,6 +12,12 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import {
+  AnimatedNumber,
+  CelebrationBurst,
+  SPRING_PILL,
+  SPRING_SNAPPY,
+} from "@/components/ui/MotionPrimitives";
 import {
   buildFrenchVoiceAnnouncement,
   buildLiveWorkoutSession,
@@ -39,6 +46,7 @@ export function LiveSportTrackerCard({
   bmrKcal,
   onLogWorkout,
 }: LiveSportTrackerCardProps) {
+  const shouldReduceMotion = useReducedMotion();
   const [sport, setSport] = useState<LiveSportKind>("running");
   const [status, setStatus] = useState<"idle" | "running" | "paused">("idle");
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -46,6 +54,7 @@ export function LiveSportTrackerCard({
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [gpsNotice, setGpsNotice] = useState<string | null>(null);
   const [milestoneBanner, setMilestoneBanner] = useState<string | null>(null);
+  const [celebrationTick, setCelebrationTick] = useState(0);
 
   const watchIdRef = useRef<number | null>(null);
   const lastCoordRef = useRef<{ lat: number; lon: number; tsMs: number } | null>(null);
@@ -107,6 +116,7 @@ export function LiveSportTrackerCard({
         netKcal: metrics.netKcal,
       });
       setMilestoneBanner(`🎯 Kilomètre ${currentKm} franchi · ${metrics.netKcal} kcal`);
+      setCelebrationTick((t) => t + 1);
       if (voiceEnabled) {
         playMilestoneBeep();
         speakFrenchVoiceCoach(msg);
@@ -208,6 +218,7 @@ export function LiveSportTrackerCard({
     setMilestoneBanner(
       `✓ Séance enregistrée : ${session.title} · +${session.netCaloriesBurned} kcal nets`
     );
+    setCelebrationTick((t) => t + 1);
     setStatus("idle");
     setElapsedSec(0);
     setDistanceKm(0);
@@ -218,12 +229,29 @@ export function LiveSportTrackerCard({
   const preset = LIVE_SPORT_PRESETS[sport];
 
   return (
-    <section className="vp-card-accent rounded-3xl p-4 sm:p-5 space-y-4">
+    <section className="vp-card-accent relative overflow-hidden rounded-3xl p-4 sm:p-5 space-y-4">
+      <CelebrationBurst triggerKey={celebrationTick} variant="milestone" />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
-            Tracker Direct GPS &amp; Audio
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
+              Tracker Direct GPS &amp; Audio
+            </p>
+            {status === "running" && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 px-2 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                <motion.span
+                  className="h-2 w-2 rounded-full bg-emerald-400"
+                  animate={
+                    shouldReduceMotion
+                      ? undefined
+                      : { scale: [1, 1.45, 1], opacity: [1, 0.4, 1] }
+                  }
+                  transition={{ duration: 1.2, repeat: Infinity }}
+                />
+                EN DIRECT
+              </span>
+            )}
+          </div>
           <h2 className="font-display text-lg font-extrabold text-white">
             Lancer une activité extérieure ou tapis
           </h2>
@@ -265,15 +293,24 @@ export function LiveSportTrackerCard({
                 triggerLightHaptic();
                 setSport(kind);
               }}
-              className={`rounded-2xl border px-3 py-2.5 text-center text-xs font-extrabold transition ${
+              className={`relative overflow-hidden rounded-2xl border px-3 py-2.5 text-center text-xs font-extrabold transition ${
                 active
                   ? item.accentClasses
                   : "border-slate-500/25 bg-slate-500/10 text-slate-200 hover:border-emerald-400/45"
               } ${status !== "idle" && !active ? "opacity-50" : ""}`}
             >
-              <span className="text-base mr-1">{item.emoji}</span>
-              <span className="hidden sm:inline">{item.labelFr}</span>
-              <span className="sm:hidden">{item.shortLabelFr}</span>
+              {active && (
+                <motion.span
+                  layoutId="live-sport-pill"
+                  transition={SPRING_PILL}
+                  className="pointer-events-none absolute inset-0 rounded-2xl border border-emerald-400/50 bg-emerald-500/10"
+                />
+              )}
+              <span className="relative z-10 inline-flex items-center justify-center">
+                <span className="text-base mr-1">{item.emoji}</span>
+                <span className="hidden sm:inline">{item.labelFr}</span>
+                <span className="sm:hidden">{item.shortLabelFr}</span>
+              </span>
             </button>
           );
         })}
@@ -296,7 +333,7 @@ export function LiveSportTrackerCard({
         <div>
           <p className="text-[10px] text-slate-400">Brûlé net</p>
           <p className="font-display text-base sm:text-xl font-extrabold text-amber-300 tabular-nums">
-            {metrics.netKcal} <span className="text-[11px]">kcal</span>
+            <AnimatedNumber value={metrics.netKcal} /> <span className="text-[11px]">kcal</span>
           </p>
         </div>
         <div>
@@ -309,12 +346,21 @@ export function LiveSportTrackerCard({
         </div>
       </div>
 
-      {milestoneBanner && (
-        <div className="flex items-center gap-2 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-200">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" />
-          <span>{milestoneBanner}</span>
-        </div>
-      )}
+      <AnimatePresence>
+        {milestoneBanner && (
+          <motion.div
+            key={milestoneBanner}
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.97 }}
+            transition={SPRING_SNAPPY}
+            className="flex items-center gap-2 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-200"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" />
+            <span>{milestoneBanner}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {gpsNotice && (
         <p className="flex items-center gap-1.5 text-[11px] text-slate-300">
@@ -326,8 +372,10 @@ export function LiveSportTrackerCard({
       {/* Contrôles */}
       <div className="flex flex-wrap items-center gap-2">
         {status !== "running" ? (
-          <button
+          <motion.button
             type="button"
+            whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
+            transition={SPRING_SNAPPY}
             onClick={handleStartOrResume}
             className="flex-1 min-w-[180px] inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-4 py-3 text-sm font-extrabold text-slate-950 hover:bg-emerald-400 transition"
           >
@@ -335,22 +383,26 @@ export function LiveSportTrackerCard({
             {status === "paused"
               ? "Reprendre la séance"
               : `Démarrer (${preset.shortLabelFr})`}
-          </button>
+          </motion.button>
         ) : (
-          <button
+          <motion.button
             type="button"
+            whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
+            transition={SPRING_SNAPPY}
             onClick={handlePause}
             className="flex-1 min-w-[150px] inline-flex items-center justify-center gap-2 rounded-2xl border border-amber-400/45 bg-amber-500/15 px-4 py-3 text-sm font-extrabold text-amber-200 hover:bg-amber-500/25"
           >
             <Pause className="h-4 w-4" />
             Pause
-          </button>
+          </motion.button>
         )}
 
         {status !== "idle" && (
           <>
-            <button
+            <motion.button
               type="button"
+              whileTap={shouldReduceMotion ? undefined : { scale: 0.95 }}
+              transition={SPRING_SNAPPY}
               onClick={() => {
                 triggerLightHaptic();
                 setDistanceKm((d) => +(d + 0.5).toFixed(2));
@@ -360,15 +412,17 @@ export function LiveSportTrackerCard({
             >
               <Plus className="h-3.5 w-3.5" />
               0,5 km
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="button"
+              whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
+              transition={SPRING_SNAPPY}
               onClick={handleFinishAndSave}
               className="inline-flex items-center gap-1.5 rounded-2xl bg-rose-500 px-4 py-3 text-sm font-extrabold text-white hover:bg-rose-400"
             >
               <Square className="h-3.5 w-3.5 fill-current" />
               Terminer &amp; Enregistrer
-            </button>
+            </motion.button>
           </>
         )}
       </div>
