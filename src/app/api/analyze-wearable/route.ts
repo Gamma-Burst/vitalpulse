@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
 
     if (!imageBase64 && !ocrText) {
       return NextResponse.json(
-        { error: "Envoyez une capture d'écran Apple Forme / Apple Santé ou un texte lisible." },
+        { error: "Envoyez une capture d'écran de votre montre/bracelet connecté ou un texte lisible." },
         { status: 400 }
       );
     }
@@ -75,20 +75,20 @@ export async function POST(req: NextRequest) {
 
     const model = process.env.OPENAI_VISION_MODEL || "gpt-4o-mini";
     const systemPrompt = `Tu es un extracteur biométrique précis pour FolloWeight.
-Tu lis des captures d'écran iPhone / Apple Watch (app Forme / Anneaux Activité, Apple Santé) ou Garmin/Samsung/Fitbit.
+Tu lis des captures d'écran de TOUTES les applications de montres connectées, bracelets connectés, bagues connectées et capteurs cardio : Apple Forme / Apple Santé, Samsung Health, Huawei Santé (Huawei Health / Honor), Xiaomi Mi Fitness / Zepp Life / Amazfit, Garmin Connect, Fitbit / Google Fit / Pixel Watch, Polar Flow, Suunto, Coros, Withings, Oura Ring, WHOOP, Ultrahuman, Strava, Health Connect ou bracelet générique.
 RÈGLE ABSOLUE : n'invente JAMAIS un chiffre absent ou illisible ; mets null si non visible clairement.
 Vocabulaire fréquent en français/anglais :
-- "Bouger" / "Move" / "Énergie active" -> activeKcal (kcal / CAL)
-- "M'entraîner" / "Exercise" / "Min d'exercice" -> exerciseMinutes (MIN)
+- "Bouger" / "Move" / "Énergie active" / "Calories actives" / "Brûlées" -> activeKcal (kcal / CAL)
+- "M'entraîner" / "Exercise" / "Min d'exercice" / "Minutes actives" / "Durée" -> exerciseMinutes (MIN)
 - "Me lever" / "Stand" -> standHours (H)
 - "Pas" / "Steps" -> steps (nombre entier de pas)
-- "Fréquence cardiaque" / "Heart Rate" / "FC repos" -> heartRateBpm (BPM / bpm)
+- "Fréquence cardiaque" / "Heart Rate" / "FC" / "BPM" -> heartRateBpm (BPM / bpm)
 - "Distance" -> distanceKm (km)
 - "Poids" / "Weight" -> weightKg (kg)
 
 Réponds STRICTEMENT en JSON valide sans texte autour :
 {
-  "deviceHint": "Apple Watch / Forme" | "Apple Santé" | "Samsung Health" | "Garmin" | "Fitbit" | "Autre",
+  "deviceHint": "Apple Watch / Forme" | "Apple Santé" | "Samsung Health" | "Huawei Santé" | "Xiaomi / Zepp" | "Garmin Connect" | "Fitbit / Pixel Watch" | "Polar / Suunto / Coros" | "Withings / Oura / WHOOP" | "Autre montre / bracelet",
   "steps": number | null,
   "activeKcal": number | null,
   "exerciseMinutes": number | null,
@@ -142,7 +142,7 @@ Réponds STRICTEMENT en JSON valide sans texte autour :
         });
       }
       return NextResponse.json(
-        { error: `Analyse Vision impossible (${openAiRes.status}). Réessayez ou utilisez le Raccourci iOS.` },
+        { error: `Analyse Vision impossible (${openAiRes.status}). Réessayez, importez un fichier ou utilisez le raccourci.` },
         { status: 502 }
       );
     }
@@ -168,7 +168,7 @@ Réponds STRICTEMENT en JSON valide sans texte autour :
     const deviceHint =
       typeof rawJson.deviceHint === "string" && rawJson.deviceHint.trim()
         ? rawJson.deviceHint.trim()
-        : "Apple Watch / Santé";
+        : "Montre / Bracelet connecté";
 
     const snapshot: ParsedWearableSnapshot = {
       steps,
@@ -194,7 +194,7 @@ Réponds STRICTEMENT en JSON valide sans texte autour :
           ? typeof rawJson.confidenceNoteFr === "string" && rawJson.confidenceNoteFr.trim()
             ? rawJson.confidenceNoteFr.trim()
             : `${parsedCount} mesure(s) détectée(s) depuis la capture.`
-          : "Aucune donnée chiffrée détectée sur cette capture — choisissez une capture de l'écran Forme / Apple Santé.",
+          : "Aucune donnée chiffrée détectée sur cette capture — choisissez une capture nette de l'écran d'activité de votre montre ou appli santé.",
     });
   } catch (err) {
     return NextResponse.json(

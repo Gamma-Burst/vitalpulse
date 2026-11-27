@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildUniversalShortcutSyncUrl,
+  parseAppleWatchSyncParams,
+  parseWearableExportText,
+  searchWearableEcosystems,
+  WEARABLE_ECOSYSTEMS,
+} from "@/lib/wearables-bridge";
+
+describe("Universal Wearables Hub (All Brands)", () => {
+  it("exposes 10 wearable ecosystems covering 25+ watch, band & ring brands", () => {
+    expect(WEARABLE_ECOSYSTEMS.length).toBe(10);
+    const ids = WEARABLE_ECOSYSTEMS.map((e) => e.id);
+    expect(ids).toContain("huawei_honor");
+    expect(ids).toContain("polar_suunto_coros");
+    expect(ids).toContain("withings_rings");
+    expect(ids).toContain("other_universal");
+
+    for (const eco of WEARABLE_ECOSYSTEMS) {
+      expect(eco.brands.length).toBeGreaterThanOrEqual(4);
+      expect(eco.exportHintFr.length).toBeGreaterThan(10);
+    }
+  });
+
+  it("filters ecosystems case-insensitively and accent-insensitively by brand", () => {
+    expect(searchWearableEcosystems("").length).toBe(10);
+    expect(searchWearableEcosystems("huawei")[0]?.id).toBe("huawei_honor");
+    expect(searchWearableEcosystems("Santé").some((e) => e.id === "apple_watch")).toBe(true);
+    expect(searchWearableEcosystems("oura")[0]?.id).toBe("withings_rings");
+    expect(searchWearableEcosystems("coros")[0]?.id).toBe("polar_suunto_coros");
+    expect(searchWearableEcosystems("decathlon")[0]?.id).toBe("ble_hr");
+    expect(searchWearableEcosystems("marqueinexistante123")).toEqual([]);
+  });
+
+  it("parses TCX exports from Polar / Garmin / Huawei / Suunto / Coros", () => {
+    const sampleTcx = `<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase>
+  <Activities>
+    <Activity Sport="Running">
+      <Lap>
+        <TotalTimeSeconds>2400</TotalTimeSeconds>
+        <Calories>420</Calories>
+        <AverageHeartRateBpm><Value>146</Value></AverageHeartRateBpm>
+      </Lap>
+    </Activity>
+  </Activities>
+</TrainingCenterDatabase>`;
+    const parsed = parseWearableExportText("polar-run.tcx", sampleTcx);
+    expect(parsed.activeKcal).toBe(420);
+    expect(parsed.exerciseMinutes).toBe(40);
+    expect(parsed.heartRateBpm).toBe(146);
+    expect(parsed.sourceLabel).toBe("Import Polar TCX");
+  });
+
+  it("parses GPX tracks with coordinates, timestamps, and heart rate extensions", () => {
+    const sampleGpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1">
+  <trk><trkseg>
+    <trkpt lat="48.8566" lon="2.3522"><time>2026-11-27T10:00:00Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>138</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions></trkpt>
+    <trkpt lat="48.8666" lon="2.3522"><time>2026-11-27T10:25:00Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>152</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions></trkpt>
+  </trkseg></trk>
+</gpx>`;
+    const parsed = parseWearableExportText("strava-morning.gpx", sampleGpx);
+    expect(parsed.exerciseMinutes).toBe(25);
+    expect(parsed.heartRateBpm).toBe(145);
+    expect(parsed.activeKcal).toBeGreaterThan(50);
+    expect(parsed.sourceLabel).toBe("Import Strava GPX");
+  });
+
+  it("parses Huawei/Zepp/WHOOP/Withings JSON & CSV exports", () => {
+    const huaweiJson = JSON.stringify({
+      summary: { totalSteps: 9120, caloriesBurned: 385, activeMinutes: 42 },
+      avgHeartRate: 63,
+      weightKg: 71.5,
+    });
+    const parsedJson = parseWearableExportText("huawei-health.json", huaweiJson);
+    expect(parsedJson.steps).toBe(9120);
+    expect(parsedJson.activeKcal).toBe(385);
+    expect(parsedJson.exerciseMinutes).toBe(42);
+    expect(parsedJson.heartRateBpm).toBe(63);
+    expect(parsedJson.weightKg).toBe(71.5);
+    expect(parsedJson.sourceLabel).toBe("Import Huawei / Honor JSON");
+
+    const whoopKj = JSON.stringify({ kilojoule: 2092, average_heart_rate: 141 });
+    const parsedWhoop = parseWearableExportText("whoop-day.json", whoopKj);
+    expect(parsedWhoop.activeKcal).toBe(500);
+    expect(parsedWhoop.heartRateBpm).toBe(141);
+    expect(parsedWhoop.sourceLabel).toBe("Import WHOOP JSON");
+
+    const zeppCsv = "date,step,calorie,active_min,heart_rate\n2026-11-27,10450,430,50,61";
+    const parsedCsv = parseWearableExportText("zepp-export.csv", zeppCsv);
+    expect(parsedCsv.steps).toBe(10450);
+    expect(parsedCsv.activeKcal).toBe(430);
+    expect(parsedCsv.exerciseMinutes).toBe(50);
+    expect(parsedCsv.heartRateBpm).toBe(61);
+    expect(parsedCsv.sourceLabel).toBe("Import Xiaomi / Zepp CSV");
+  });
+
+  it("supports universal fw_sync links alongside backward-compatible aw_sync links", () => {
+    const tpl = buildUniversalShortcutSyncUrl("https://followeight.com", "Huawei");
+    expect(tpl).toContain("https://followeight.com/?fw_sync=1&brand=Huawei");
+
+    const universal = parseAppleWatchSyncParams(
+      "?fw_sync=1&brand=Garmin&steps=9400&kcal=410&ex=35&bpm=62&weight=72.4"
+    );
+    expect(universal).toEqual({
+      steps: 9400,
+      activeKcal: 410,
+      exerciseMinutes: 35,
+      heartRateBpm: 62,
+      weightKg: 72.4,
+      sourceLabel: "Garmin · Lien Sync",
+    });
+
+    const legacyApple = parseAppleWatchSyncParams("?aw_sync=1&steps=8200");
+    expect(legacyApple?.steps).toBe(8200);
+    expect(legacyApple?.sourceLabel).toBe("Apple Watch · Raccourci iOS");
+  });
+});

@@ -94,7 +94,11 @@ export type WearableEcosystem =
   | "garmin"
   | "fitbit_pixel"
   | "xiaomi_zepp"
-  | "ble_hr";
+  | "huawei_honor"
+  | "polar_suunto_coros"
+  | "withings_rings"
+  | "ble_hr"
+  | "other_universal";
 
 export interface WearableSyncState {
   ecosystem: WearableEcosystem;

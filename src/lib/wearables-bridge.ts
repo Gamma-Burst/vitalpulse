@@ -3,7 +3,9 @@ import { WearableEcosystem } from "@/types/vitalpulse";
 export interface WearableEcosystemSpec {
   id: WearableEcosystem;
   name: string;
+  brands: string[];
   platformNote: string;
+  exportHintFr: string;
   syncMethods: string[];
   accentColor: string;
 }
@@ -12,46 +14,114 @@ export const WEARABLE_ECOSYSTEMS: WearableEcosystemSpec[] = [
   {
     id: "samsung_health",
     name: "Samsung Galaxy Watch & Health Connect",
-    platformNote: "Android 14/15 · Health Connect natif ou export CSV/JSON Samsung Health",
-    syncMethods: ["Pas quotidiens", "Dépense active", "Fréquence cardiaque", "Poids"],
+    brands: ["Samsung", "Galaxy Watch", "Galaxy Fit", "Galaxy Ring", "Health Connect"],
+    platformNote: "Android · Scan IA Samsung Health, export CSV/JSON, BLE 0x180D ou lien auto",
+    exportHintFr: "Samsung Health → Paramètres → Télécharger les données personnelles (CSV/JSON) ou capture du résumé.",
+    syncMethods: ["Pas", "Dépense active", "FC BPM", "Poids"],
     accentColor: "#38BDF8",
   },
   {
     id: "apple_watch",
     name: "Apple Watch & Apple Santé",
-    platformNote: "iPhone : Scan capture Forme/Santé, Raccourci iOS 1-clic ou export ZIP/XML Apple Santé",
-    syncMethods: ["Anneaux Forme (IA)", "Raccourci iOS 1-clic", "Export ZIP/XML", "Cardio BPM"],
+    brands: ["Apple Watch", "iPhone", "Apple Santé", "Apple Forme", "watchOS"],
+    platformNote: "iPhone · Scan capture Forme/Santé, Raccourci iOS 1-clic ou export ZIP/XML",
+    exportHintFr: "App Forme (Anneaux) en capture d'écran, ou Apple Santé → Profil → Exporter toutes les données (.zip).",
+    syncMethods: ["Anneaux Forme", "Raccourci iOS", "ZIP / XML", "Cardio BPM"],
     accentColor: "#FB7185",
   },
   {
     id: "garmin",
     name: "Garmin Connect",
-    platformNote: "Import JSON/CSV Garmin ou diffusion cardio BLE vers téléphone",
-    syncMethods: ["Pas", "Calories actives", "Séances sport", "FC repos"],
+    brands: ["Garmin", "Forerunner", "Fenix", "Venu", "Vivoactive", "Instinct", "Edge"],
+    platformNote: "Tous OS · Export .tcx/.gpx/.csv/.json Garmin Connect, capture IA ou diffusion BLE",
+    exportHintFr: "Garmin Connect Web → Activité → Roue crantée → Exporter (.tcx / .gpx / .csv), ou activez Diffusion FC BLE.",
+    syncMethods: ["TCX / GPX", "CSV / JSON", "Scan IA", "Cardio BLE"],
     accentColor: "#34D399",
   },
   {
     id: "fitbit_pixel",
-    name: "Fitbit & Google Pixel Watch",
-    platformNote: "Synchronisation Health Connect Android ou fichier JSON Fitbit",
-    syncMethods: ["Pas", "Dépense journalière", "Zone active", "Poids"],
+    name: "Fitbit · Google Pixel Watch · Google Fit",
+    brands: ["Fitbit", "Pixel Watch", "Google Fit", "Charge", "Versa", "Inspire", "Google"],
+    platformNote: "Android / iOS · Export Fitbit / Google Takeout JSON/CSV, capture IA ou lien auto",
+    exportHintFr: "Faites une capture de l'écran Aujourd'hui Fitbit / Google Fit, ou importez le JSON/CSV Fitbit.",
+    syncMethods: ["Pas", "Kcal actives", "Min actives", "Poids"],
     accentColor: "#2DD4BF",
   },
   {
     id: "xiaomi_zepp",
-    name: "Xiaomi Mi Band · Amazfit / Zepp",
-    platformNote: "Import CSV Zepp Life ou Health Connect Android",
-    syncMethods: ["Pas", "Kcal actives", "FC", "Poids"],
+    name: "Xiaomi Mi Band · Amazfit · Zepp · Redmi",
+    brands: ["Xiaomi", "Mi Band", "Smart Band", "Redmi Watch", "Amazfit", "Zepp", "Haylou"],
+    platformNote: "Android / iOS · Scan IA Mi Fitness / Zepp, import CSV/GPX/TCX ou cardio BLE",
+    exportHintFr: "Capture d'écran Mi Fitness / Zepp ou export activité (.csv / .gpx / .tcx). BLE dispo si diffusion FC activée.",
+    syncMethods: ["Scan IA", "CSV / GPX", "Cardio BLE", "Pas & Kcal"],
     accentColor: "#FBBF24",
   },
   {
+    id: "huawei_honor",
+    name: "Huawei Watch / Band · Honor",
+    brands: ["Huawei", "Huawei Health", "Huawei Santé", "Watch GT", "Honor", "HarmonyOS"],
+    platformNote: "Android / iOS · Scan capture Huawei Santé, export JSON/CSV/TCX ou lien auto",
+    exportHintFr: "Capture de l'écran d'accueil Huawei Santé / Honor Santé ou export séance (.tcx / .gpx / .json).",
+    syncMethods: ["Scan IA", "TCX / GPX / JSON", "Pas", "Cardio"],
+    accentColor: "#F97316",
+  },
+  {
+    id: "polar_suunto_coros",
+    name: "Polar · Suunto · Coros · Wahoo",
+    brands: ["Polar", "Polar Flow", "Suunto", "Coros", "Wahoo", "Bryton"],
+    platformNote: "Sport & Endurance · Import direct .tcx / .gpx / .csv, diffusion cardio BLE 0x180D ou capture IA",
+    exportHintFr: "Polar Flow / Suunto / Coros → Exporter séance en .tcx, .gpx ou .csv, ou diffuser la FC en Bluetooth.",
+    syncMethods: ["TCX / GPX", "BLE 0x180D", "Scan IA", "Calories & Min"],
+    accentColor: "#818CF8",
+  },
+  {
+    id: "withings_rings",
+    name: "Withings · Oura Ring · WHOOP · Ultrahuman",
+    brands: ["Withings", "ScanWatch", "Body Scan", "Oura", "WHOOP", "Ultrahuman", "Circular"],
+    platformNote: "Montres hybrides & Bagues · Capture IA, export CSV/JSON (Withings/Oura/WHOOP) ou poids",
+    exportHintFr: "Capture d'écran de l'appli (Withings / Oura / WHOOP) ou import CSV/JSON exporté depuis votre compte web.",
+    syncMethods: ["Scan IA", "CSV / JSON", "Poids & Pas", "FC & Kcal"],
+    accentColor: "#A78BFA",
+  },
+  {
     id: "ble_hr",
-    name: "Connexion Directe Bluetooth Cardio (BLE 0x180D)",
-    platformNote: "Chrome Android / Bureau : lecture BPM en direct de tout capteur/montre diffusant la FC",
-    syncMethods: ["Fréquence cardiaque temps réel (BPM)"],
+    name: "Bluetooth Cardio Direct (BLE 0x180D)",
+    brands: ["Bluetooth", "BLE", "Ceinture cardio", "Decathlon", "Kalenji", "Coospo", "Magene", "Sigma"],
+    platformNote: "Chrome Android / Bureau · Lecture BPM en temps réel de toute montre ou ceinture cardio BLE",
+    exportHintFr: "Activez « Diffusion FC / Heart Rate Broadcast » sur votre montre ou mettez votre ceinture cardio puis connectez.",
+    syncMethods: ["FC temps réel (BPM)", "0x180D universel"],
     accentColor: "#F472B6",
   },
+  {
+    id: "other_universal",
+    name: "Toute autre montre ou bracelet connecté",
+    brands: ["OnePlus", "Oppo", "TicWatch", "Mobvoi", "Nothing", "CMF", "Realme", "Fossil", "Strava", "Autre"],
+    platformNote: "100% Universel · Scan capture d'écran IA, import fichier (.csv/.json/.gpx/.tcx/.zip), BLE ou saisie rapide",
+    exportHintFr: "Prenez simplement une capture d'écran de l'application de votre montre/bracelet : l'IA lit vos pas, kcal, min et FC.",
+    syncMethods: ["Scan Capture IA", "Tous fichiers", "BLE", "Saisie 10s"],
+    accentColor: "#06B6D4",
+  },
 ];
+
+function normalizeSearchToken(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+export function searchWearableEcosystems(query: string): WearableEcosystemSpec[] {
+  const clean = normalizeSearchToken(query);
+  if (!clean) return WEARABLE_ECOSYSTEMS;
+  const terms = clean.split(/\s+/).filter(Boolean);
+  return WEARABLE_ECOSYSTEMS.filter((eco) => {
+    const haystack = normalizeSearchToken(
+      `${eco.name} ${eco.brands.join(" ")} ${eco.platformNote}`
+    );
+    return terms.every((term) => haystack.includes(term));
+  });
+}
 
 /**
  * Décode le paquet officiel Bluetooth SIG Heart Rate Measurement (0x2A37).
@@ -179,6 +249,15 @@ export function buildIosShortcutSyncUrlTemplate(origin = "https://followeight.co
   return `${cleanOrigin}/?aw_sync=1&steps=[Pas]&kcal=[EnergieActive]&bpm=[FrequenceCardiaque]&weight=[PoidsKg]&ex=[MinutesExercice]`;
 }
 
+export function buildUniversalShortcutSyncUrl(
+  origin = "https://followeight.com",
+  brandName?: string
+): string {
+  const cleanOrigin = (origin || "https://followeight.com").replace(/\/$/, "");
+  const cleanBrand = brandName?.trim() ? `&brand=${encodeURIComponent(brandName.trim())}` : "";
+  return `${cleanOrigin}/?fw_sync=1${cleanBrand}&steps=[Pas]&kcal=[KcalActives]&ex=[MinutesSport]&bpm=[CardioBPM]&weight=[PoidsKg]`;
+}
+
 function toBoundedMetric(raw: string | null | undefined, min: number, max: number, allowFloat = false): number | undefined {
   if (!raw) return undefined;
   const cleaned = raw.trim().replace(/\s+/g, "").replace(",", ".");
@@ -189,7 +268,8 @@ function toBoundedMetric(raw: string | null | undefined, min: number, max: numbe
 }
 
 /**
- * Parse les paramètres d'URL envoyés par un Raccourci iOS (`?aw_sync=1&...` ou `#aw_sync=1&...`).
+ * Parse les paramètres d'URL envoyés par un Raccourci iOS (`?aw_sync=1&...`) ou un lien universel
+ * (`?fw_sync=1&brand=Huawei&steps=...`).
  */
 export function parseAppleWatchSyncParams(
   search: string,
@@ -208,16 +288,37 @@ export function parseAppleWatchSyncParams(
     }
   }
 
-  const marker = params.get("aw_sync") || params.get("source");
-  if (marker !== "1" && marker !== "true" && marker !== "apple_shortcut") {
+  const fwMarker = params.get("fw_sync");
+  const awMarker = params.get("aw_sync") || params.get("source");
+  const isUniversal = fwMarker === "1" || fwMarker === "true";
+  const isAppleShortcut =
+    awMarker === "1" || awMarker === "true" || awMarker === "apple_shortcut";
+  if (!isUniversal && !isAppleShortcut) {
     return null;
   }
 
   const steps = toBoundedMetric(params.get("steps") ?? params.get("pas"), 0, 120000);
-  const activeKcal = toBoundedMetric(params.get("kcal") ?? params.get("activeKcal"), 1, 6000);
-  const exerciseMinutes = toBoundedMetric(params.get("ex") ?? params.get("exercise"), 1, 600);
-  const heartRateBpm = toBoundedMetric(params.get("bpm") ?? params.get("hr"), 30, 230);
-  const weightKg = toBoundedMetric(params.get("weight") ?? params.get("poids"), 30, 280, true);
+  const activeKcal = toBoundedMetric(
+    params.get("kcal") ?? params.get("activeKcal") ?? params.get("move"),
+    1,
+    6000
+  );
+  const exerciseMinutes = toBoundedMetric(
+    params.get("ex") ?? params.get("exercise") ?? params.get("minutes"),
+    1,
+    600
+  );
+  const heartRateBpm = toBoundedMetric(
+    params.get("bpm") ?? params.get("hr") ?? params.get("heartRate"),
+    30,
+    230
+  );
+  const weightKg = toBoundedMetric(
+    params.get("weight") ?? params.get("weightKg") ?? params.get("poids"),
+    30,
+    280,
+    true
+  );
 
   if (
     steps === undefined &&
@@ -229,13 +330,20 @@ export function parseAppleWatchSyncParams(
     return null;
   }
 
+  const customBrand = (params.get("brand") || params.get("device") || "").trim();
+  const sourceLabel = customBrand
+    ? `${customBrand} · Lien Sync`
+    : isAppleShortcut
+      ? "Apple Watch · Raccourci iOS"
+      : "Montre connectée · Lien Sync";
+
   return {
     steps,
     activeKcal,
     exerciseMinutes,
     heartRateBpm,
     weightKg,
-    sourceLabel: "Apple Watch · Raccourci iOS",
+    sourceLabel,
   };
 }
 
@@ -430,7 +538,11 @@ async function locateZipTargetEntry(blob: Blob): Promise<ZipXmlTarget> {
       !fallbackCandidate &&
       !lower.startsWith("__macosx/") &&
       !lower.endsWith("export_cda.xml") &&
-      (lower.endsWith(".xml") || lower.endsWith(".csv") || lower.endsWith(".json"))
+      (lower.endsWith(".xml") ||
+        lower.endsWith(".csv") ||
+        lower.endsWith(".json") ||
+        lower.endsWith(".tcx") ||
+        lower.endsWith(".gpx"))
     ) {
       fallbackCandidate = { name, compMethod, compSize, localHeaderOffset };
     }
@@ -653,65 +765,256 @@ export function parseWearableExportText(
     };
   }
 
-  // 2. JSON Samsung / Garmin / Fitbit / générique
+  // 1b. Garmin / Polar / Huawei / Suunto / Coros TCX (Training Center XML)
+  if (lower.endsWith(".tcx") || trimmed.includes("<TrainingCenterDatabase")) {
+    let totalKcal = 0;
+    const calRegex = /<Calories>(\d+(?:\.\d+)?)<\/Calories>/gi;
+    let m: RegExpExecArray | null;
+    while ((m = calRegex.exec(trimmed)) !== null) {
+      const v = toBoundedPositive(m[1], 1, 6000);
+      if (v !== undefined) totalKcal += v;
+    }
+
+    let totalSeconds = 0;
+    const timeRegex = /<TotalTimeSeconds>(\d+(?:\.\d+)?)<\/TotalTimeSeconds>/gi;
+    while ((m = timeRegex.exec(trimmed)) !== null) {
+      const v = toBoundedPositive(m[1], 1, 86400);
+      if (v !== undefined) totalSeconds += v;
+    }
+
+    const hrRegex = /<(?:Average)?HeartRateBpm[^>]*>[\s\S]*?<Value>(\d+(?:\.\d+)?)<\/Value>/gi;
+    let hrSum = 0;
+    let hrCount = 0;
+    while ((m = hrRegex.exec(trimmed)) !== null) {
+      const v = toBoundedPositive(m[1], 30, 240);
+      if (v !== undefined) {
+        hrSum += v;
+        hrCount += 1;
+      }
+    }
+
+    const activeKcal = totalKcal > 0 ? Math.min(8000, Math.round(totalKcal)) : undefined;
+    const exerciseMinutes = totalSeconds >= 60 ? Math.min(600, Math.round(totalSeconds / 60)) : undefined;
+    const heartRateBpm = hrCount > 0 ? Math.round(hrSum / hrCount) : undefined;
+    const tcxBrand = lower.includes("polar")
+      ? "Import Polar TCX"
+      : lower.includes("garmin")
+        ? "Import Garmin TCX"
+        : lower.includes("huawei")
+          ? "Import Huawei TCX"
+          : lower.includes("suunto")
+            ? "Import Suunto TCX"
+            : lower.includes("coros")
+              ? "Import Coros TCX"
+              : "Import Montre TCX";
+    return {
+      activeKcal,
+      exerciseMinutes,
+      heartRateBpm,
+      sourceLabel: tcxBrand,
+    };
+  }
+
+  // 1c. GPX (Strava / Garmin / Suunto / Coros / Amazfit / Huawei)
+  if (lower.endsWith(".gpx") || trimmed.includes("<gpx")) {
+    const trkRegex = /<trkpt\b[^>]*lat="([-0-9.]+)"[^>]*lon="([-0-9.]+)"[^>]*>/gi;
+    let m: RegExpExecArray | null;
+    let prevLat: number | null = null;
+    let prevLon: number | null = null;
+    let totalKm = 0;
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    while ((m = trkRegex.exec(trimmed)) !== null) {
+      const lat = Number(m[1]);
+      const lon = Number(m[2]);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        if (prevLat !== null && prevLon !== null) {
+          const dLat = toRad(lat - prevLat);
+          const dLon = toRad(lon - prevLon);
+          const a =
+            Math.sin(dLat / 2) ** 2 +
+            Math.cos(toRad(prevLat)) * Math.cos(toRad(lat)) * Math.sin(dLon / 2) ** 2;
+          const dist = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+          if (dist > 0 && dist < 5) totalKm += dist;
+        }
+        prevLat = lat;
+        prevLon = lon;
+      }
+    }
+
+    const timeMatches = [...trimmed.matchAll(/<time>([^<]+)<\/time>/gi)]
+      .map((tm) => Date.parse(tm[1]))
+      .filter((ts) => Number.isFinite(ts));
+    let exerciseMinutes: number | undefined;
+    if (timeMatches.length >= 2) {
+      const diffMin = Math.round((Math.max(...timeMatches) - Math.min(...timeMatches)) / 60000);
+      if (diffMin >= 1 && diffMin <= 720) {
+        exerciseMinutes = diffMin;
+      }
+    }
+
+    const hrMatches = [...trimmed.matchAll(/<(?:[a-z0-9_]+:)?hr>(\d{2,3})<\/(?:[a-z0-9_]+:)?hr>/gi)];
+    let hrSum = 0;
+    let hrCount = 0;
+    for (const hm of hrMatches) {
+      const v = toBoundedPositive(hm[1], 30, 240);
+      if (v !== undefined) {
+        hrSum += v;
+        hrCount += 1;
+      }
+    }
+    const heartRateBpm = hrCount > 0 ? Math.round(hrSum / hrCount) : undefined;
+    const activeKcal =
+      totalKm >= 0.1
+        ? Math.min(6000, Math.round(totalKm * 62))
+        : exerciseMinutes
+          ? Math.min(6000, Math.round(exerciseMinutes * 7))
+          : undefined;
+
+    const gpxBrand = lower.includes("strava")
+      ? "Import Strava GPX"
+      : lower.includes("suunto")
+        ? "Import Suunto GPX"
+        : lower.includes("coros")
+          ? "Import Coros GPX"
+          : lower.includes("garmin")
+            ? "Import Garmin GPX"
+            : "Import Montre GPX";
+
+    return {
+      activeKcal,
+      exerciseMinutes,
+      heartRateBpm,
+      sourceLabel: gpxBrand,
+    };
+  }
+
+  // 2. JSON toutes marques (Samsung / Garmin / Fitbit / Huawei / Xiaomi / Zepp / Withings / Oura / WHOOP)
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     try {
       const parsed = JSON.parse(trimmed) as Record<string, unknown> | Array<Record<string, unknown>>;
-      const obj = Array.isArray(parsed) ? parsed[parsed.length - 1] ?? {} : parsed;
+      const rawObj = Array.isArray(parsed) ? parsed[parsed.length - 1] ?? {} : parsed;
+      const nestedSummary =
+        rawObj.summary && typeof rawObj.summary === "object"
+          ? (rawObj.summary as Record<string, unknown>)
+          : rawObj.data && typeof rawObj.data === "object" && !Array.isArray(rawObj.data)
+            ? (rawObj.data as Record<string, unknown>)
+            : undefined;
+      const obj = { ...(nestedSummary ?? {}), ...rawObj };
+
       const stepsVal = toBoundedPositive(
-        obj.steps ?? obj.step_count ?? obj.totalSteps ?? obj.dailySteps,
+        obj.steps ?? obj.step_count ?? obj.totalSteps ?? obj.dailySteps ?? obj.step,
         1,
         100000
       );
-      const kcalVal = toBoundedPositive(
-        obj.activeKcal ?? obj.activeKilocalories ?? obj.calories ?? obj.calorie,
+      let kcalVal = toBoundedPositive(
+        obj.activeKcal ??
+          obj.activeKilocalories ??
+          obj.active_calories ??
+          obj.caloriesBurned ??
+          obj.calories ??
+          obj.calorie ??
+          obj.cal,
         1,
         8000
       );
-      const weightVal = toBoundedPositive(obj.weightKg ?? obj.weight ?? obj.bodyMassKg, 30, 250);
+      if (kcalVal === undefined && obj.kilojoule !== undefined) {
+        const kj = toBoundedPositive(obj.kilojoule, 10, 35000);
+        if (kj !== undefined) kcalVal = Math.round(kj / 4.184);
+      }
+      const exVal = toBoundedPositive(
+        obj.exerciseMinutes ??
+          obj.activeMinutes ??
+          obj.active_minutes ??
+          obj.moderateIntensityMinutes ??
+          obj.durationMinutes,
+        1,
+        600
+      );
+      const weightVal = toBoundedPositive(
+        obj.weightKg ?? obj.weight ?? obj.bodyMassKg ?? obj.bodyWeightKg,
+        30,
+        250
+      );
       const hrVal = toBoundedPositive(
-        obj.heartRateBpm ?? obj.restingHeartRate ?? obj.heartRate ?? obj.bpm,
+        obj.heartRateBpm ??
+          obj.restingHeartRate ??
+          obj.avgHeartRate ??
+          obj.average_heart_rate ??
+          obj.heartRate ??
+          obj.heartrate ??
+          obj.bpm ??
+          obj.hr,
         30,
         240
       );
 
+      const jsonBrand = lower.includes("garmin")
+        ? "Import Garmin JSON"
+        : lower.includes("fitbit")
+          ? "Import Fitbit JSON"
+          : lower.includes("huawei") || lower.includes("honor")
+            ? "Import Huawei / Honor JSON"
+            : lower.includes("xiaomi") || lower.includes("zepp") || lower.includes("amazfit")
+              ? "Import Xiaomi / Zepp JSON"
+              : lower.includes("polar")
+                ? "Import Polar JSON"
+                : lower.includes("withings")
+                  ? "Import Withings JSON"
+                  : lower.includes("oura")
+                    ? "Import Oura Ring JSON"
+                    : lower.includes("whoop")
+                      ? "Import WHOOP JSON"
+                      : lower.includes("samsung")
+                        ? "Import Samsung JSON"
+                        : "Import Montre JSON";
+
       return {
         steps: stepsVal !== undefined ? Math.round(stepsVal) : undefined,
         activeKcal: kcalVal !== undefined ? Math.round(kcalVal) : undefined,
+        exerciseMinutes: exVal !== undefined ? Math.round(exVal) : undefined,
         weightKg: weightVal !== undefined ? +weightVal.toFixed(2) : undefined,
         heartRateBpm: hrVal !== undefined ? Math.round(hrVal) : undefined,
-        sourceLabel: lower.includes("garmin")
-          ? "Import Garmin JSON"
-          : lower.includes("fitbit")
-            ? "Import Fitbit JSON"
-            : "Import Montre JSON",
+        sourceLabel: jsonBrand,
       };
     } catch {
       // continue vers parseur CSV/texte
     }
   }
 
-  // 3. CSV Samsung Health / générique (`steps,calorie,heart_rate,weight` ou lignes clés)
+  // 3. CSV toutes marques (`steps,calorie,heart_rate,weight,active_minutes`)
   const lines = trimmed.split(/\r?\n/).filter(Boolean);
   if (lines.length >= 2) {
-    const header = lines[0].toLowerCase().split(/[,;]/).map((h) => h.trim());
-    const last = lines[lines.length - 1].split(/[,;]/).map((c) => c.trim());
+    const header = lines[0].toLowerCase().split(/[,;\t]/).map((h) => h.trim());
+    const last = lines[lines.length - 1].split(/[,;\t]/).map((c) => c.trim());
     const findCol = (names: string[], min: number, max: number): number | undefined => {
       const idx = header.findIndex((h) => names.some((n) => h.includes(n)));
       if (idx === -1) return undefined;
       return toBoundedPositive(last[idx], min, max);
     };
     const steps = findCol(["step", "pas"], 1, 100000);
-    const activeKcal = findCol(["kcal", "calor", "energy"], 1, 8000);
+    const activeKcal = findCol(["kcal", "calor", "energy", "burn"], 1, 8000);
+    const exerciseMinutes = findCol(["exercise", "active_min", "duration", "duree"], 1, 600);
     const weightKg = findCol(["weight", "poids", "mass"], 30, 250);
-    const heartRateBpm = findCol(["heart", "bpm", "pulse", "fc"], 30, 240);
-    if (steps || activeKcal || weightKg || heartRateBpm) {
+    const heartRateBpm = findCol(["heart", "bpm", "pulse", "fc", "hr"], 30, 240);
+    if (steps || activeKcal || exerciseMinutes || weightKg || heartRateBpm) {
+      const csvBrand = lower.includes("huawei")
+        ? "Import Huawei CSV"
+        : lower.includes("zepp") || lower.includes("xiaomi") || lower.includes("amazfit")
+          ? "Import Xiaomi / Zepp CSV"
+          : lower.includes("garmin")
+            ? "Import Garmin CSV"
+            : lower.includes("withings")
+              ? "Import Withings CSV"
+              : lower.includes("polar") || lower.includes("suunto")
+                ? "Import Polar / Suunto CSV"
+                : "Import Montre CSV";
       return {
         steps: steps !== undefined ? Math.round(steps) : undefined,
         activeKcal: activeKcal !== undefined ? Math.round(activeKcal) : undefined,
+        exerciseMinutes: exerciseMinutes !== undefined ? Math.round(exerciseMinutes) : undefined,
         weightKg: weightKg !== undefined ? +weightKg.toFixed(2) : undefined,
         heartRateBpm: heartRateBpm !== undefined ? Math.round(heartRateBpm) : undefined,
-        sourceLabel: "Import Samsung / CSV",
+        sourceLabel: csvBrand,
       };
     }
   }
