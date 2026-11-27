@@ -8,7 +8,7 @@ const config: CapacitorConfig = {
   webDir: "capacitor-shell",
   android: {
     allowMixedContent: false,
-    captureInput: true,
+    captureInput: false,
     webContentsDebuggingEnabled: false,
   },
   plugins: {
