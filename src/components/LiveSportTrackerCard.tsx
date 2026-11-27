@@ -243,7 +243,7 @@ export function LiveSportTrackerCard({
           className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
             voiceEnabled
               ? "border-emerald-400/45 bg-emerald-500/15 text-emerald-200"
-              : "border-slate-600 bg-slate-800/70 text-slate-300"
+              : "border-slate-500/30 bg-slate-500/10 text-slate-300"
           }`}
         >
           {voiceEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
@@ -268,7 +268,7 @@ export function LiveSportTrackerCard({
               className={`rounded-2xl border px-3 py-2.5 text-center text-xs font-extrabold transition ${
                 active
                   ? item.accentClasses
-                  : "border-slate-600/35 bg-slate-800/50 text-slate-300 hover:border-slate-400/50"
+                  : "border-slate-500/25 bg-slate-500/10 text-slate-200 hover:border-emerald-400/45"
               } ${status !== "idle" && !active ? "opacity-50" : ""}`}
             >
               <span className="text-base mr-1">{item.emoji}</span>
