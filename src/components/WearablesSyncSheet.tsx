@@ -186,7 +186,11 @@ export function WearablesSyncSheet({
     return buildUniversalShortcutSyncUrl(origin, shortBrandName);
   }, [selectedEco, shortBrandName]);
 
-  function applyParsedSnapshot(parsed: ParsedWearableSnapshot, ecoOverride?: WearableEcosystem) {
+  function applyParsedSnapshot(
+    parsed: ParsedWearableSnapshot,
+    ecoOverride?: WearableEcosystem,
+    isHealthConnect = false
+  ) {
     const targetEco = ecoOverride ?? selectedEco;
     onApplySync({
       wearable: {
@@ -198,6 +202,10 @@ export function WearablesSyncSheet({
         syncedActiveKcalToday: parsed.activeKcal ?? wearable.syncedActiveKcalToday,
         syncedExerciseMinutesToday:
           parsed.exerciseMinutes ?? wearable.syncedExerciseMinutesToday,
+        syncedDistanceKmToday:
+          parsed.distanceKm ?? wearable.syncedDistanceKmToday,
+        syncedWeightKgToday: parsed.weightKg ?? wearable.syncedWeightKgToday,
+        healthConnectLinked: isHealthConnect ? true : wearable.healthConnectLinked,
       },
       stepsToday: parsed.steps,
       weightKg: parsed.weightKg,
@@ -210,6 +218,7 @@ export function WearablesSyncSheet({
     const parts: string[] = [];
     if (parsed.steps !== undefined) parts.push(`${parsed.steps.toLocaleString("fr-FR")} pas`);
     if (parsed.activeKcal !== undefined) parts.push(`${parsed.activeKcal} kcal actives`);
+    if (parsed.distanceKm !== undefined) parts.push(`${parsed.distanceKm.toFixed(1).replace(".", ",")} km`);
     if (parsed.exerciseMinutes !== undefined) parts.push(`${parsed.exerciseMinutes} min entraînement`);
     if (parsed.heartRateBpm !== undefined) parts.push(`${parsed.heartRateBpm} BPM`);
     if (parsed.weightKg !== undefined) parts.push(`${parsed.weightKg} kg`);
@@ -232,7 +241,7 @@ export function WearablesSyncSheet({
   async function handleHealthConnectSync() {
     triggerLightHaptic();
     setErrorMsg(null);
-    setStatusMsg("Connexion à Google Health Connect (pas, calories actives, FC)...");
+    setStatusMsg("Connexion à Google Health Connect (pas, calories actives, distance, FC)...");
     setBusyHc(true);
     try {
       const res = await syncHealthConnectToday({ requestPermissions: true });
@@ -244,10 +253,18 @@ export function WearablesSyncSheet({
         return;
       }
       if (!res.snapshot) {
+        onApplySync({
+          wearable: {
+            ...wearable,
+            healthConnectLinked: true,
+            deviceName: wearable.deviceName || "Health Connect · Auto",
+            lastSyncAt: new Date().toISOString(),
+          },
+        });
         setStatusMsg(res.messageFr);
         return;
       }
-      applyParsedSnapshot(res.snapshot, selectedEco);
+      applyParsedSnapshot(res.snapshot, selectedEco, true);
     } catch (err) {
       setStatusMsg(null);
       setErrorMsg(
@@ -602,9 +619,12 @@ export function WearablesSyncSheet({
               </p>
             ) : (
               <p className="text-[11px] text-slate-300">
-                Sur votre téléphone Android (v1.1.4+ Google Play), Health Connect lit automatiquement vos pas et calories à l&apos;ouverture. Sur navigateur Web / iPhone, utilisez les 4 méthodes ci-dessous.
+                Sur votre téléphone Android (v1.1.4+ Google Play), Health Connect lit automatiquement vos pas, calories actives et distance à l&apos;ouverture. Sur navigateur Web / iPhone, utilisez les 4 méthodes ci-dessous.
               </p>
             )}
+            <p className="text-[10px] leading-relaxed text-slate-400">
+              Montre Huawei / Honor ? Activez <strong>Huawei Santé → Moi → Paramètres de confidentialité → Partage et autorisation des données → Santé Connect</strong> (même passerelle que Macadam).
+            </p>
           </div>
         </div>
 

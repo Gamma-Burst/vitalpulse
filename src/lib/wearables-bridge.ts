@@ -1,4 +1,4 @@
-import { WearableEcosystem } from "@/types/vitalpulse";
+import { WearableEcosystem, WearableSyncState } from "@/types/vitalpulse";
 
 export interface WearableEcosystemSpec {
   id: WearableEcosystem;
@@ -514,6 +514,7 @@ export interface ParsedWearableSnapshot {
   steps?: number;
   activeKcal?: number;
   exerciseMinutes?: number;
+  distanceKm?: number;
   weightKg?: number;
   heartRateBpm?: number;
   sourceLabel: string;
@@ -1413,6 +1414,58 @@ export function aggregateHealthConnectSamples(
   return Math.min(maxTotal, Math.round(best));
 }
 
+/**
+ * Agrège la distance Health Connect (exprimée en mètres par le plugin) en km
+ * en conservant la source la plus élevée pour éviter les doublons téléphone + montre.
+ */
+export function aggregateHealthConnectDistanceKm(
+  samples: HealthMetricSampleLike[]
+): number | undefined {
+  if (!Array.isArray(samples) || samples.length === 0) return undefined;
+  const totalsBySource = new Map<string, number>();
+  for (const s of samples) {
+    if (!Number.isFinite(s.value) || s.value <= 0) continue;
+    const key = s.sourceId?.trim() || s.sourceName?.trim() || "default";
+    totalsBySource.set(key, (totalsBySource.get(key) ?? 0) + s.value);
+  }
+  if (totalsBySource.size === 0) return undefined;
+  const bestMeters = Math.max(...totalsBySource.values());
+  const km = bestMeters / 1000;
+  if (!Number.isFinite(km) || km < 0.01) return undefined;
+  return Math.min(200, +km.toFixed(2));
+}
+
+export function formatLastSyncRelativeFr(
+  iso?: string,
+  nowMs: number = Date.now()
+): string {
+  if (!iso) return "Non synchronisé";
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return "Non synchronisé";
+  const diffSec = Math.max(0, Math.floor((nowMs - parsed) / 1000));
+  if (diffSec < 60) return "À l'instant";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `Il y a ${diffMin} min`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `Il y a ${diffHours} h`;
+  try {
+    return new Date(parsed).toLocaleDateString("fr-FR", {
+      day: "numeric",
+      month: "short",
+    });
+  } catch {
+    return "Synchronisé";
+  }
+}
+
+export function isHealthConnectWearableLinked(
+  wearable?: WearableSyncState | null
+): boolean {
+  if (!wearable) return false;
+  if (wearable.healthConnectLinked) return true;
+  return Boolean(wearable.deviceName?.toLowerCase().includes("health connect"));
+}
+
 export function pickLatestHealthSample(
   samples: HealthMetricSampleLike[],
   minVal: number,
@@ -1453,9 +1506,10 @@ export async function syncHealthConnectToday(
     };
   }
 
-  const readTypes: Array<"steps" | "calories" | "heartRate" | "weight"> = [
+  const readTypes: Array<"steps" | "calories" | "distance" | "heartRate" | "weight"> = [
     "steps",
     "calories",
+    "distance",
     "heartRate",
     "weight",
   ];
@@ -1479,6 +1533,7 @@ export async function syncHealthConnectToday(
   const { startDate, endDate } = getTodayStartEndIso();
   let steps: number | undefined;
   let activeKcal: number | undefined;
+  let distanceKm: number | undefined;
   let heartRateBpm: number | undefined;
   let weightKg: number | undefined;
 
@@ -1507,6 +1562,21 @@ export async function syncHealthConnectToday(
         ascending: false,
       });
       activeKcal = aggregateHealthConnectSamples(res.samples, 1, 8000);
+    } catch {
+      // noop
+    }
+  }
+
+  if (grantedSet.has("distance")) {
+    try {
+      const res = await Health.readSamples({
+        dataType: "distance",
+        startDate,
+        endDate,
+        limit: 1000,
+        ascending: false,
+      });
+      distanceKm = aggregateHealthConnectDistanceKm(res.samples);
     } catch {
       // noop
     }
@@ -1545,6 +1615,7 @@ export async function syncHealthConnectToday(
   const hasAny =
     steps !== undefined ||
     activeKcal !== undefined ||
+    distanceKm !== undefined ||
     heartRateBpm !== undefined ||
     weightKg !== undefined;
 
@@ -1561,6 +1632,7 @@ export async function syncHealthConnectToday(
   const snapshot: ParsedWearableSnapshot = {
     steps,
     activeKcal,
+    distanceKm,
     heartRateBpm,
     weightKg,
     sourceLabel: "Health Connect · Auto",
@@ -1569,6 +1641,7 @@ export async function syncHealthConnectToday(
   const parts: string[] = [];
   if (steps !== undefined) parts.push(`${steps.toLocaleString("fr-FR")} pas`);
   if (activeKcal !== undefined) parts.push(`${activeKcal} kcal actives`);
+  if (distanceKm !== undefined) parts.push(`${distanceKm.toFixed(1).replace(".", ",")} km`);
   if (heartRateBpm !== undefined) parts.push(`${heartRateBpm} BPM`);
   if (weightKg !== undefined) parts.push(`${weightKg} kg`);
 
@@ -1585,7 +1658,7 @@ export async function openHealthConnectPermissionsPrompt(): Promise<void> {
   try {
     const { Health } = await import("@capgo/capacitor-health");
     await Health.requestAuthorization({
-      read: ["steps", "calories", "heartRate", "weight"],
+      read: ["steps", "calories", "distance", "heartRate", "weight"],
       write: [],
     });
   } catch {

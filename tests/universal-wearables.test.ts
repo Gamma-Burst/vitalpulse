@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  aggregateHealthConnectDistanceKm,
   aggregateHealthConnectSamples,
   buildUniversalShortcutSyncUrl,
+  formatLastSyncRelativeFr,
   getTodayStartEndIso,
   HEART_RATE_MEASUREMENT_CHAR_UUID,
   HEART_RATE_SERVICE_UUID,
+  isHealthConnectWearableLinked,
   parseAppleWatchSyncParams,
   parseWearableExportText,
   pickLatestHealthSample,
@@ -233,5 +236,25 @@ describe("Universal Wearables Hub (All Brands)", () => {
       230
     );
     expect(latestHr).toBe(64);
+  });
+
+  it("aggregates Health Connect distance in km, formats relative sync time, and detects linked state", () => {
+    const distKm = aggregateHealthConnectDistanceKm([
+      { value: 2450, startDate: "2026-11-27T08:00:00Z", endDate: "2026-11-27T09:00:00Z", sourceId: "com.huawei.health" },
+      { value: 3150, startDate: "2026-11-27T12:00:00Z", endDate: "2026-11-27T13:00:00Z", sourceId: "com.huawei.health" },
+      { value: 4100, startDate: "2026-11-27T08:00:00Z", endDate: "2026-11-27T13:00:00Z", sourceId: "com.google.android.apps.fitness" },
+    ]);
+    expect(distKm).toBe(5.6);
+    expect(aggregateHealthConnectDistanceKm([{ value: 5, startDate: "2026-11-27T08:00:00Z", endDate: "2026-11-27T08:01:00Z" }])).toBeUndefined();
+
+    const baseNow = Date.UTC(2026, 10, 27, 12, 0, 0);
+    expect(formatLastSyncRelativeFr(undefined, baseNow)).toBe("Non synchronisé");
+    expect(formatLastSyncRelativeFr(new Date(baseNow - 20_000).toISOString(), baseNow)).toBe("À l'instant");
+    expect(formatLastSyncRelativeFr(new Date(baseNow - 8 * 60_000).toISOString(), baseNow)).toBe("Il y a 8 min");
+    expect(formatLastSyncRelativeFr(new Date(baseNow - 3 * 3600_000).toISOString(), baseNow)).toBe("Il y a 3 h");
+
+    expect(isHealthConnectWearableLinked({ ecosystem: "huawei_honor" })).toBe(false);
+    expect(isHealthConnectWearableLinked({ ecosystem: "huawei_honor", healthConnectLinked: true })).toBe(true);
+    expect(isHealthConnectWearableLinked({ ecosystem: "huawei_honor", deviceName: "Health Connect · Auto" })).toBe(true);
   });
 });

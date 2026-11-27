@@ -84,6 +84,7 @@ export interface FastingConfig {
 }
 
 export type DashboardWidgetId =
+  | "health_connect"
   | "fasting"
   | "hydration"
   | "steps_watch"
@@ -115,6 +116,9 @@ export interface WearableSyncState {
   syncedStepsToday?: number;
   syncedActiveKcalToday?: number;
   syncedExerciseMinutesToday?: number;
+  syncedDistanceKmToday?: number;
+  syncedWeightKgToday?: number;
+  healthConnectLinked?: boolean;
 }
 
 export interface QuietHours {

@@ -93,6 +93,7 @@ import {
 import { GlossaryPortalHost, openGlossaryCatalog } from "@/components/ui/InfoTip";
 import {
   parseAppleWatchSyncParams,
+  ParsedWearableSnapshot,
   supportsNativeHealthConnect,
   syncHealthConnectToday,
 } from "@/lib/wearables-bridge";
@@ -142,6 +143,72 @@ const TABS: {
   { id: "profile", label: "Profil, IMC & Push", shortLabel: "Profil", icon: UserCheck },
   { id: "medical", label: "Veille Médicale", shortLabel: "Science", icon: BookOpen },
 ];
+
+function mergeHealthConnectState(
+  prev: VitalPulseState,
+  todayKey: string,
+  snap: ParsedWearableSnapshot | null
+): VitalPulseState {
+  const nextStepsList =
+    snap?.steps !== undefined
+      ? (() => {
+          const existing = prev.steps.find((s) => s.dateKey === todayKey);
+          const mergedSteps = Math.max(existing?.steps ?? 0, snap.steps);
+          if (existing) {
+            return prev.steps.map((s) =>
+              s.dateKey === todayKey
+                ? {
+                    ...s,
+                    steps: mergedSteps,
+                    source: "health_connect" as StepSource,
+                    updatedAt: new Date().toISOString(),
+                  }
+                : s
+            );
+          }
+          return [
+            ...prev.steps,
+            {
+              dateKey: todayKey,
+              steps: mergedSteps,
+              source: "health_connect" as StepSource,
+              updatedAt: new Date().toISOString(),
+            },
+          ];
+        })()
+      : prev.steps;
+
+  const safeKg =
+    snap?.weightKg !== undefined ? roundToDecimals(snap.weightKg, 2) : undefined;
+  const nextProfile =
+    safeKg !== undefined
+      ? sanitizeUserProfile({ ...prev.profile, weightKg: safeKg })
+      : prev.profile;
+
+  const nextEnabledWidgets = prev.enabledWidgets.includes("health_connect")
+    ? prev.enabledWidgets
+    : ["health_connect" as DashboardWidgetId, ...prev.enabledWidgets];
+
+  return {
+    ...prev,
+    profile: nextProfile,
+    steps: nextStepsList,
+    enabledWidgets: nextEnabledWidgets,
+    wearable: {
+      ...prev.wearable,
+      healthConnectLinked: true,
+      deviceName: snap?.sourceLabel ?? prev.wearable.deviceName ?? "Health Connect · Auto",
+      lastSyncAt: new Date().toISOString(),
+      lastHeartRateBpm: snap?.heartRateBpm ?? prev.wearable.lastHeartRateBpm,
+      syncedStepsToday: snap?.steps ?? prev.wearable.syncedStepsToday,
+      syncedActiveKcalToday:
+        snap?.activeKcal ?? prev.wearable.syncedActiveKcalToday,
+      syncedDistanceKmToday:
+        snap?.distanceKm ?? prev.wearable.syncedDistanceKmToday,
+      syncedWeightKgToday: safeKg ?? prev.wearable.syncedWeightKgToday,
+    },
+  };
+}
 
 export default function VitalPulseApp() {
   const [state, setState] = useState<VitalPulseState | null>(null);
@@ -612,58 +679,7 @@ export default function VitalPulseApp() {
         const res = await syncHealthConnectToday({ requestPermissions: false });
         const snap = res.snapshot;
         if (!res.authorized || !snap) return;
-        commitState((prev) => {
-          const nextStepsList =
-            snap.steps !== undefined
-              ? (() => {
-                  const existing = prev.steps.find((s) => s.dateKey === todayKey);
-                  const mergedSteps = Math.max(existing?.steps ?? 0, snap.steps);
-                  if (existing) {
-                    return prev.steps.map((s) =>
-                      s.dateKey === todayKey
-                        ? {
-                            ...s,
-                            steps: mergedSteps,
-                            source: "wearable" as StepSource,
-                            updatedAt: new Date().toISOString(),
-                          }
-                        : s
-                    );
-                  }
-                  return [
-                    ...prev.steps,
-                    {
-                      dateKey: todayKey,
-                      steps: mergedSteps,
-                      source: "wearable" as StepSource,
-                      updatedAt: new Date().toISOString(),
-                    },
-                  ];
-                })()
-              : prev.steps;
-
-          const safeKg =
-            snap.weightKg !== undefined ? roundToDecimals(snap.weightKg, 2) : undefined;
-          const nextProfile =
-            safeKg !== undefined
-              ? sanitizeUserProfile({ ...prev.profile, weightKg: safeKg })
-              : prev.profile;
-
-          return {
-            ...prev,
-            profile: nextProfile,
-            steps: nextStepsList,
-            wearable: {
-              ...prev.wearable,
-              deviceName: snap.sourceLabel,
-              lastSyncAt: new Date().toISOString(),
-              lastHeartRateBpm: snap.heartRateBpm ?? prev.wearable.lastHeartRateBpm,
-              syncedStepsToday: snap.steps ?? prev.wearable.syncedStepsToday,
-              syncedActiveKcalToday:
-                snap.activeKcal ?? prev.wearable.syncedActiveKcalToday,
-            },
-          };
-        });
+        commitState((prev) => mergeHealthConnectState(prev, todayKey, snap));
       } catch {
         // Silencieux : ne jamais bloquer l'app si Health Connect indisponible
       }
@@ -678,6 +694,22 @@ export default function VitalPulseApp() {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [commitState, stateLoaded, todayKey]);
+
+  const handleQuickHealthConnectSync = useCallback(async () => {
+    try {
+      const res = await syncHealthConnectToday({ requestPermissions: true });
+      if (!res.available || !res.authorized) {
+        if (res.messageFr) notifySavedAndScrollHome(res.messageFr);
+        return;
+      }
+      commitState((prev) => mergeHealthConnectState(prev, todayKey, res.snapshot));
+      if (res.messageFr) {
+        notifySavedAndScrollHome(res.messageFr);
+      }
+    } catch {
+      notifySavedAndScrollHome("Impossible de synchroniser Health Connect.");
+    }
+  }, [commitState, notifySavedAndScrollHome, todayKey]);
 
   if (!state || !anthro || !todayBalance) {
     return (
@@ -1360,6 +1392,7 @@ export default function VitalPulseApp() {
                   })
                 }
                 onOpenWearables={() => setWearablesOpen(true)}
+                onSyncHealthConnect={handleQuickHealthConnectSync}
                 onOpenBarcode={() => setBarcodeOpen(true)}
                 onToggleMindsetToday={() =>
                   commitState((prev) => {
@@ -1915,10 +1948,16 @@ export default function VitalPulseApp() {
                 patch.weightKg <= 250
                   ? +patch.weightKg.toFixed(2)
                   : undefined;
+              const nextEnabledWidgets =
+                patch.wearable.healthConnectLinked &&
+                !prev.enabledWidgets.includes("health_connect")
+                  ? ["health_connect" as DashboardWidgetId, ...prev.enabledWidgets]
+                  : prev.enabledWidgets;
               return {
                 ...prev,
                 wearable: patch.wearable,
                 steps: nextSteps,
+                enabledWidgets: nextEnabledWidgets,
                 profile:
                   validWeight !== undefined
                     ? { ...prev.profile, weightKg: validWeight }

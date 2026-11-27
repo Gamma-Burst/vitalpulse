@@ -17,6 +17,7 @@ import {
   PenLine,
   Play,
   Plus,
+  RefreshCw,
   Ruler,
   Scale,
   ScanBarcode,
@@ -81,6 +82,11 @@ import { computeBmrDeficitBreakdown } from "@/lib/metabolic-engine";
 import { analyzeMealDeterministically } from "@/data/ciqual-reference";
 import { getTodayMindsetLesson } from "@/data/mindset-lessons";
 import { triggerLightHaptic } from "@/lib/native-bridge";
+import {
+  formatLastSyncRelativeFr,
+  isHealthConnectWearableLinked,
+  supportsNativeHealthConnect,
+} from "@/lib/wearables-bridge";
 
 export type DashboardTabTarget =
   | "dashboard"
@@ -180,8 +186,8 @@ const CATEGORY_WIDGETS: Record<HomeCategory, DashboardWidgetId[] | null> = {
   all: null,
   weight: ["weight_ema", "fasting", "weekly_bank", "body_blood"],
   nutrition: ["barcode_meals", "hydration", "fasting", "micronutrients", "weekly_bank"],
-  sport: ["steps_watch"],
-  health: ["body_blood", "mindset_coach", "micronutrients", "hydration"],
+  sport: ["health_connect", "steps_watch"],
+  health: ["health_connect", "body_blood", "mindset_coach", "micronutrients", "hydration"],
 };
 
 export interface DashboardViewProps {
@@ -208,6 +214,7 @@ export interface DashboardViewProps {
   completedMindsetDates?: string[];
   onToggleWidget?: (id: DashboardWidgetId) => void;
   onOpenWearables?: () => void;
+  onSyncHealthConnect?: () => Promise<void> | void;
   onOpenBarcode?: () => void;
   onToggleMindsetToday?: () => void;
   onNavigateFasting?: () => void;
@@ -282,6 +289,7 @@ const EMPTY_SLOT_OVERRIDES: Record<MealType, boolean> = {
 type ActiveSheetKind =
   | null
   | "energy"
+  | "health_connect"
   | "fasting"
   | "hydration"
   | "steps_watch"
@@ -296,6 +304,7 @@ type ActiveSheetKind =
   | "day_fasting";
 
 const WIDGET_LABELS: Record<DashboardWidgetId, string> = {
+  health_connect: "Santé Connect · Ma montre",
   fasting: "Jeûne & OMAD",
   hydration: "Hydratation",
   steps_watch: "Pas & Montre",
@@ -338,6 +347,7 @@ export function DashboardView({
   completedMindsetDates = [],
   onToggleWidget,
   onOpenWearables,
+  onSyncHealthConnect,
   onOpenBarcode,
   onToggleMindsetToday,
   onNavigateFasting,
@@ -385,6 +395,22 @@ export function DashboardView({
   const [homeCategory, setHomeCategory] = useState<HomeCategory>("all");
   const [waterSplashTick, setWaterSplashTick] = useState(0);
   const [dayFastingScope, setDayFastingScope] = useState<"today" | "default">("today");
+  const [hcRefreshing, setHcRefreshing] = useState(false);
+
+  async function handleRefreshHealthConnect() {
+    triggerLightHaptic();
+    if (onSyncHealthConnect && supportsNativeHealthConnect()) {
+      setHcRefreshing(true);
+      try {
+        await onSyncHealthConnect();
+      } finally {
+        setHcRefreshing(false);
+      }
+      return;
+    }
+    setSheet(null);
+    onOpenWearables?.();
+  }
 
   useEffect(() => {
     try {
@@ -1352,6 +1378,110 @@ export function DashboardView({
         transition={SPRING_GENTLE}
         className="grid grid-cols-2 gap-3 lg:grid-cols-3"
       >
+        {displayedWidgets.includes("health_connect") && (() => {
+          const hcLinked = isHealthConnectWearableLinked(wearable);
+          const syncRel = formatLastSyncRelativeFr(wearable?.lastSyncAt, nowMs);
+          const stepsPct = Math.round(
+            clampRingProgress(todayBalance.rawSteps, profile.dailyStepGoal) * 100
+          );
+          const hasMeasuredDist = wearable?.syncedDistanceKmToday !== undefined;
+          const distKm = hasMeasuredDist
+            ? wearable!.syncedDistanceKmToday!
+            : todayBalance.stepDistanceKm;
+
+          return (
+            <div className="vp-card col-span-2 lg:col-span-3 flex flex-col gap-3 rounded-3xl p-4 border-emerald-400/35 hover:border-emerald-400/60 transition">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => openSheet("health_connect")}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                >
+                  <LiveTileIcon
+                    kind="health_connect"
+                    ratio={clampRingProgress(todayBalance.rawSteps, profile.dailyStepGoal)}
+                    size={48}
+                  />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-xs font-extrabold text-white">
+                        Santé Connect · Ma montre
+                      </p>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                          hcLinked
+                            ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
+                            : "border-amber-400/35 bg-amber-500/15 text-amber-200"
+                        }`}
+                      >
+                        {hcLinked ? `Connecté · ${syncRel}` : "À lier"}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                      {wearable?.deviceName || "Synchronisation automatique Android"}
+                    </p>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  disabled={hcRefreshing}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleRefreshHealthConnect();
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${hcRefreshing ? "animate-spin" : ""}`} />
+                  {hcRefreshing ? "Sync..." : hcLinked ? "Sync" : "Lier"}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => openSheet("health_connect")}
+                className="grid grid-cols-2 gap-2 text-left sm:grid-cols-4"
+              >
+                <div className="rounded-2xl bg-slate-500/10 px-3 py-2">
+                  <p className="text-[10px] font-semibold text-slate-400">Pas du jour</p>
+                  <p className="font-display text-sm font-extrabold text-white tabular-nums">
+                    <AnimatedNumber value={todayBalance.rawSteps} />
+                  </p>
+                  <p className="text-[10px] font-bold text-emerald-300 tabular-nums">
+                    {stepsPct} % objectif
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-slate-500/10 px-3 py-2">
+                  <p className="text-[10px] font-semibold text-slate-400">Kcal actives</p>
+                  <p className="font-display text-sm font-extrabold text-amber-300 tabular-nums">
+                    {wearable?.syncedActiveKcalToday !== undefined
+                      ? `+${wearable.syncedActiveKcalToday} kcal`
+                      : "—"}
+                  </p>
+                  <p className="text-[10px] text-slate-400">Dépense montre</p>
+                </div>
+                <div className="rounded-2xl bg-slate-500/10 px-3 py-2">
+                  <p className="text-[10px] font-semibold text-slate-400">Distance</p>
+                  <p className="font-display text-sm font-extrabold text-cyan-300 tabular-nums">
+                    {formatDecimalFr(distKm)} km
+                  </p>
+                  <p className="text-[10px] text-slate-400">
+                    {hasMeasuredDist ? "Mesurée montre" : "Estimée"}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-slate-500/10 px-3 py-2">
+                  <p className="text-[10px] font-semibold text-slate-400">Cardio</p>
+                  <p className="font-display text-sm font-extrabold text-rose-300 tabular-nums">
+                    {wearable?.lastHeartRateBpm
+                      ? `${wearable.lastHeartRateBpm} BPM`
+                      : "—"}
+                  </p>
+                  <p className="text-[10px] text-slate-400">Dernier relevé</p>
+                </div>
+              </button>
+            </div>
+          );
+        })()}
+
         {displayedWidgets.includes("fasting") && (
           <button
             type="button"
@@ -3274,6 +3404,123 @@ export function DashboardView({
             )}
           </div>
         )}
+      </DetailSheet>
+
+      {/* SHEET 14 : Santé Connect · Ma montre */}
+      <DetailSheet
+        open={sheet === "health_connect"}
+        onClose={() => setSheet(null)}
+        title="Santé Connect · Ma montre"
+        subtitle="Synchronisation automatique Android (Huawei, Samsung, Garmin, Fitbit, Zepp…)"
+        icon={<HeartPulse className="h-5 w-5 text-emerald-300" />}
+        size="md"
+      >
+        {(() => {
+          const hcLinked = isHealthConnectWearableLinked(wearable);
+          const syncRel = formatLastSyncRelativeFr(wearable?.lastSyncAt, nowMs);
+          const hasMeasuredDist = wearable?.syncedDistanceKmToday !== undefined;
+          const distKm = hasMeasuredDist
+            ? wearable!.syncedDistanceKmToday!
+            : todayBalance.stepDistanceKm;
+
+          return (
+            <div className="space-y-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-3.5 py-2.5">
+                <div>
+                  <p className="font-bold text-white">
+                    {hcLinked ? "Google Health Connect lié" : "Health Connect prêt à lier"}
+                  </p>
+                  <p className="text-[11px] text-slate-300">
+                    Dernière synchro : {syncRel}
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                    hcLinked
+                      ? "bg-emerald-500 text-slate-950"
+                      : "bg-amber-400/20 text-amber-200 border border-amber-400/35"
+                  }`}
+                >
+                  {hcLinked ? "Actif" : "À lier"}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-2xl bg-slate-500/10 p-3">
+                  <p className="text-slate-400">Pas aujourd&apos;hui</p>
+                  <p className="font-display text-xl font-extrabold text-white tabular-nums">
+                    {todayBalance.rawSteps.toLocaleString("fr-FR")}
+                  </p>
+                  <p className="text-[11px] text-emerald-300">
+                    Objectif {profile.dailyStepGoal.toLocaleString("fr-FR")}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-slate-500/10 p-3">
+                  <p className="text-slate-400">Calories actives</p>
+                  <p className="font-display text-xl font-extrabold text-amber-300 tabular-nums">
+                    {wearable?.syncedActiveKcalToday !== undefined
+                      ? `+${wearable.syncedActiveKcalToday} kcal`
+                      : "—"}
+                  </p>
+                  <p className="text-[11px] text-slate-400">Énergie montre</p>
+                </div>
+                <div className="rounded-2xl bg-slate-500/10 p-3">
+                  <p className="text-slate-400">Distance</p>
+                  <p className="font-display text-xl font-extrabold text-cyan-300 tabular-nums">
+                    {formatDecimalFr(distKm)} km
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {hasMeasuredDist ? "Mesurée Health Connect" : "Estimée depuis les pas"}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-slate-500/10 p-3">
+                  <p className="text-slate-400">Cardio / Pesée</p>
+                  <p className="font-display text-xl font-extrabold text-rose-300 tabular-nums">
+                    {wearable?.lastHeartRateBpm ? `${wearable.lastHeartRateBpm} BPM` : "—"}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {wearable?.syncedWeightKgToday !== undefined
+                      ? `Pesée : ${formatDecimalFr(wearable.syncedWeightKgToday)} kg`
+                      : "Dernier relevé"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-cyan-400/30 bg-cyan-500/10 p-3.5 space-y-1.5">
+                <p className="font-extrabold text-cyan-200">
+                  Montre Huawei / Honor (comme Macadam) ?
+                </p>
+                <p className="leading-relaxed text-slate-300">
+                  Les montres Huawei n&apos;exposent pas leurs pas en Bluetooth direct aux applications tierces : elles passent par le hub Android. Ouvrez <strong>Huawei Santé → Moi → Paramètres de confidentialité → Partage et autorisation des données → Santé Connect</strong>, puis autorisez FolloWeight à lire vos données.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={hcRefreshing}
+                  onClick={() => void handleRefreshHealthConnect()}
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-4 py-3 text-xs font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${hcRefreshing ? "animate-spin" : ""}`} />
+                  {hcRefreshing ? "Synchronisation..." : "Synchroniser maintenant"}
+                </button>
+                {onOpenWearables && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSheet(null);
+                      onOpenWearables();
+                    }}
+                    className="rounded-2xl border border-slate-500/35 bg-slate-500/10 px-4 py-3 text-xs font-bold text-slate-100 hover:border-cyan-400/50"
+                  >
+                    Configurer dans Montres &amp; Capteurs
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })()}
       </DetailSheet>
     </div>
   );

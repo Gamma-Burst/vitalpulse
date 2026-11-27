@@ -831,7 +831,54 @@ export function LiveTileIcon({
     );
   }
 
-  // mindset_coach
+    // mindset_coach
+  if (kind === "health_connect") {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 64 64"
+        aria-hidden="true"
+        className="shrink-0"
+      >
+        <motion.circle
+          cx={32}
+          cy={32}
+          r={22}
+          fill="rgba(16,185,129,0.12)"
+          stroke="rgba(56,189,248,0.45)"
+          strokeWidth={2.2}
+          strokeDasharray="10 6"
+          animate={shouldReduceMotion ? undefined : { rotate: 360 }}
+          transition={
+            shouldReduceMotion
+              ? undefined
+              : { duration: 16, repeat: Infinity, ease: "linear" }
+          }
+          style={{ transformOrigin: "32px 32px" }}
+        />
+        <motion.path
+          d="M32 45 C32 45 20 36.5 20 28.5 A6.5 6.5 0 0 1 32 25.5 A6.5 6.5 0 0 1 44 28.5 C44 36.5 32 45 32 45 Z"
+          fill="rgba(47,224,155,0.22)"
+          stroke="#2FE09B"
+          strokeWidth={2.2}
+          strokeLinejoin="round"
+          animate={shouldReduceMotion ? undefined : { scale: [0.96, 1.05, 0.96] }}
+          transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+          style={{ transformOrigin: "32px 34px" }}
+        />
+        <path
+          d="M24 33 H28 L30 29 L32.5 36.5 L35 31.5 L37 33 H40"
+          fill="none"
+          stroke="#38BDF8"
+          strokeWidth={1.9}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
   return (
     <svg
       width={size}
