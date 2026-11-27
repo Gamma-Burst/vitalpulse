@@ -24,9 +24,12 @@ import {
   buildIosShortcutSyncUrlTemplate,
   buildUniversalShortcutSyncUrl,
   connectBluetoothHeartRate,
+  connectNativeBluetoothDeviceById,
+  DiscoveredBleDevice,
   extractAndParseWearableFile,
   isAppleTouchDevice,
   ParsedWearableSnapshot,
+  scanNativeBluetoothDevices,
   searchWearableEcosystems,
   supportsAnyBluetooth,
   supportsNativeCapacitorBluetooth,
@@ -88,6 +91,12 @@ export function WearablesSyncSheet({
   );
   const [bleDeviceName, setBleDeviceName] = useState<string | null>(null);
   const disconnectRef = useRef<(() => void) | null>(null);
+  const [blePickerOpen, setBlePickerOpen] = useState(false);
+  const [bleScanning, setBleScanning] = useState(false);
+  const [bleConnectingId, setBleConnectingId] = useState<string | null>(null);
+  const [bleDevices, setBleDevices] = useState<DiscoveredBleDevice[]>([]);
+  const [showUnnamedBle, setShowUnnamedBle] = useState(false);
+  const stopBleScanRef = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     const isApple = isAppleTouchDevice();
@@ -118,7 +127,17 @@ export function WearablesSyncSheet({
   }, [wearable.ecosystem, wearable.lastSyncAt]);
 
   useEffect(() => {
+    if (!open) {
+      void stopBleScanRef.current?.();
+      stopBleScanRef.current = null;
+      setBleScanning(false);
+    }
+  }, [open]);
+
+  useEffect(() => {
     return () => {
+      void stopBleScanRef.current?.();
+      stopBleScanRef.current = null;
       disconnectRef.current?.();
       disconnectRef.current = null;
     };
@@ -195,7 +214,107 @@ export function WearablesSyncSheet({
     });
   }
 
+  function handleBleConnectionSuccess(conn: {
+    deviceName: string;
+    hasHeartRateStream: boolean;
+    batteryLevel?: number;
+    infoMessageFr?: string;
+    disconnect: () => void;
+  }) {
+    const targetEco = selectedEco === "none" ? "ble_hr" : selectedEco;
+    disconnectRef.current?.();
+    disconnectRef.current = conn.disconnect;
+    setBleDeviceName(conn.deviceName);
+    onApplySync({
+      wearable: {
+        ...wearable,
+        ecosystem: targetEco,
+        deviceName: conn.deviceName,
+        lastSyncAt: new Date().toISOString(),
+      },
+    });
+    const batteryPart =
+      conn.batteryLevel !== undefined ? ` (batterie ${conn.batteryLevel}%)` : "";
+    if (conn.hasHeartRateStream) {
+      setStatusMsg(
+        `Connecté à ${conn.deviceName}${batteryPart} · lecture BPM en direct activée.`
+      );
+    } else {
+      setStatusMsg(
+        conn.infoMessageFr ||
+          `Appareil « ${conn.deviceName} » connecté en Bluetooth${batteryPart}.`
+      );
+    }
+  }
+
+  async function handleStartNativeBleScan() {
+    setErrorMsg(null);
+    setBlePickerOpen(true);
+    setBleScanning(true);
+    setShowUnnamedBle(false);
+    await stopBleScanRef.current?.();
+    try {
+      const scan = await scanNativeBluetoothDevices(
+        (list) => setBleDevices(list),
+        7000
+      );
+      stopBleScanRef.current = async () => {
+        await scan.stop();
+        setBleScanning(false);
+      };
+      window.setTimeout(() => {
+        setBleScanning(false);
+      }, 7200);
+    } catch (err) {
+      setBleScanning(false);
+      setErrorMsg(err instanceof Error ? err.message : "Scan Bluetooth annulé.");
+    }
+  }
+
+  async function handleSelectNativeBleDevice(dev: DiscoveredBleDevice) {
+    setErrorMsg(null);
+    setBleConnectingId(dev.deviceId);
+    await stopBleScanRef.current?.();
+    stopBleScanRef.current = null;
+    setBleScanning(false);
+    try {
+      const targetEco = selectedEco === "none" ? "ble_hr" : selectedEco;
+      const conn = await connectNativeBluetoothDeviceById(
+        dev.deviceId,
+        dev.name,
+        (bpm, deviceName) => {
+          setLiveBpm(bpm);
+          setBleDeviceName(deviceName);
+          onApplySync({
+            wearable: {
+              ...wearable,
+              ecosystem: targetEco,
+              deviceName,
+              lastHeartRateBpm: bpm,
+              lastSyncAt: new Date().toISOString(),
+            },
+          });
+        }
+      );
+      setBlePickerOpen(false);
+      handleBleConnectionSuccess(conn);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : `Impossible de connecter « ${dev.name} ». Vérifiez qu'il est proche et allumé.`
+      );
+    } finally {
+      setBleConnectingId(null);
+    }
+  }
+
   async function handleConnectBle() {
+    if (bleMode === "native") {
+      await handleStartNativeBleScan();
+      return;
+    }
+
     setErrorMsg(null);
     setStatusMsg(
       "Recherche de montres, bracelets ou ceintures Bluetooth à proximité..."
@@ -215,28 +334,7 @@ export function WearablesSyncSheet({
           },
         });
       });
-      disconnectRef.current = conn.disconnect;
-      setBleDeviceName(conn.deviceName);
-      onApplySync({
-        wearable: {
-          ...wearable,
-          ecosystem: targetEco,
-          deviceName: conn.deviceName,
-          lastSyncAt: new Date().toISOString(),
-        },
-      });
-      const batteryPart =
-        conn.batteryLevel !== undefined ? ` (batterie ${conn.batteryLevel}%)` : "";
-      if (conn.hasHeartRateStream) {
-        setStatusMsg(
-          `Connecté à ${conn.deviceName}${batteryPart} · lecture BPM en direct activée.`
-        );
-      } else {
-        setStatusMsg(
-          conn.infoMessageFr ||
-            `Appareil « ${conn.deviceName} » connecté en Bluetooth${batteryPart}.`
-        );
-      }
+      handleBleConnectionSuccess(conn);
     } catch (err) {
       setStatusMsg(null);
       setErrorMsg(err instanceof Error ? err.message : "Connexion Bluetooth annulée.");
@@ -581,14 +679,99 @@ export function WearablesSyncSheet({
                 </p>
               </div>
               {bleSupported ? (
-                <button
-                  type="button"
-                  onClick={() => void handleConnectBle()}
-                  className="mt-3 flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-cyan-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-400"
-                >
-                  <Bluetooth className="h-3.5 w-3.5" />
-                  Connecter en Bluetooth
-                </button>
+                <div className="mt-3 space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleConnectBle()}
+                    className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-cyan-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-400"
+                  >
+                    <Bluetooth className="h-3.5 w-3.5" />
+                    {blePickerOpen && bleScanning ? "Recherche en cours..." : "Connecter en Bluetooth"}
+                  </button>
+
+                  {blePickerOpen && (() => {
+                    const namedDevices = bleDevices.filter((d) => d.hasRealName);
+                    const unnamedDevices = bleDevices.filter((d) => !d.hasRealName);
+                    const displayed = showUnnamedBle ? bleDevices : namedDevices;
+                    return (
+                      <div className="rounded-xl border border-cyan-400/35 bg-slate-900/70 p-2.5 space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-white">
+                            Choisissez votre montre ou capteur
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void handleStartNativeBleScan()}
+                              disabled={bleScanning}
+                              className="text-[11px] font-semibold text-cyan-300 underline disabled:opacity-50"
+                            >
+                              {bleScanning ? "Scan..." : "Relancer"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void stopBleScanRef.current?.();
+                                setBlePickerOpen(false);
+                              }}
+                              className="text-[11px] font-semibold text-slate-400 hover:text-white"
+                            >
+                              Fermer
+                            </button>
+                          </div>
+                        </div>
+
+                        {displayed.length === 0 ? (
+                          <p className="text-[11px] text-slate-300 leading-relaxed">
+                            {bleScanning
+                              ? "Recherche d'appareils avec un nom..."
+                              : "Aucune montre nommée détectée : rapprochez votre montre ou activez « Diffusion FC » dessus."}
+                          </p>
+                        ) : (
+                          <div className="max-h-44 space-y-1.5 overflow-y-auto pr-0.5">
+                            {displayed.map((dev) => (
+                              <button
+                                key={dev.deviceId}
+                                type="button"
+                                disabled={bleConnectingId !== null}
+                                onClick={() => void handleSelectNativeBleDevice(dev)}
+                                className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-500/25 bg-slate-500/10 px-2.5 py-2 text-left hover:border-cyan-400 disabled:opacity-60"
+                              >
+                                <span className="truncate font-bold text-white">
+                                  {bleConnectingId === dev.deviceId ? `Connexion à ${dev.name}...` : dev.name}
+                                </span>
+                                <span className="flex shrink-0 items-center gap-1">
+                                  {dev.bonded && (
+                                    <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold text-emerald-200">
+                                      Appairé
+                                    </span>
+                                  )}
+                                  {dev.hasHeartRateService && (
+                                    <span className="rounded-full border border-rose-400/40 bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-bold text-rose-200">
+                                      Cardio
+                                    </span>
+                                  )}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {unnamedDevices.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setShowUnnamedBle((v) => !v)}
+                            className="text-[10px] font-semibold text-slate-400 underline hover:text-slate-200"
+                          >
+                            {showUnnamedBle
+                              ? "Masquer les appareils sans nom"
+                              : `Afficher aussi les appareils sans nom (${unnamedDevices.length})`}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
               ) : (
                 <div className="mt-3 rounded-xl border border-slate-500/20 bg-slate-500/10 px-3 py-2 text-center text-[11px] font-semibold text-slate-300">
                   {bleMode === "needs_app_update"

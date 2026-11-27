@@ -5,7 +5,9 @@ import {
   HEART_RATE_SERVICE_UUID,
   parseAppleWatchSyncParams,
   parseWearableExportText,
+  sanitizeBleDeviceName,
   searchWearableEcosystems,
+  sortDiscoveredBleDevices,
   supportsAnyBluetooth,
   supportsNativeCapacitorBluetooth,
   WEARABLE_ECOSYSTEMS,
@@ -152,5 +154,47 @@ describe("Universal Wearables Hub (All Brands)", () => {
     };
     expect(supportsNativeCapacitorBluetooth()).toBe(true);
     expect(supportsAnyBluetooth()).toBe(true);
+  });
+
+  it("filters out Unknown and raw MAC names and prioritizes named/bonded BLE devices", () => {
+    expect(sanitizeBleDeviceName("Unknown")).toBeNull();
+    expect(sanitizeBleDeviceName("  ")).toBeNull();
+    expect(sanitizeBleDeviceName(null)).toBeNull();
+    expect(sanitizeBleDeviceName("3F:EF:40:F7:63:D1")).toBeNull();
+    expect(sanitizeBleDeviceName(undefined, "HUAWEI WATCH GT 4")).toBe("HUAWEI WATCH GT 4");
+    expect(sanitizeBleDeviceName("Polar H10")).toBe("Polar H10");
+
+    const sorted = sortDiscoveredBleDevices([
+      {
+        deviceId: "1",
+        name: "Capteur sans nom (F3:AE)",
+        hasRealName: false,
+        bonded: false,
+        hasHeartRateService: false,
+        rssi: -50,
+      },
+      {
+        deviceId: "2",
+        name: "HUAWEI WATCH GT 4",
+        hasRealName: true,
+        bonded: true,
+        hasHeartRateService: false,
+        rssi: -70,
+      },
+      {
+        deviceId: "3",
+        name: "Polar H10",
+        hasRealName: true,
+        bonded: false,
+        hasHeartRateService: true,
+        rssi: -65,
+      },
+    ]);
+
+    expect(sorted.map((d) => d.name)).toEqual([
+      "Polar H10",
+      "HUAWEI WATCH GT 4",
+      "Capteur sans nom (F3:AE)",
+    ]);
   });
 });
