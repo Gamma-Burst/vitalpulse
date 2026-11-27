@@ -843,6 +843,8 @@ export const CIQUAL_REFERENCE: CiqualEntry[] = [
 function normalizeText(s: string): string {
   return s
     .toLowerCase()
+    .replace(/œ/g, "oe")
+    .replace(/æ/g, "ae")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/['’\-/]/g, " ")
@@ -850,6 +852,178 @@ function normalizeText(s: string): string {
     .replace(/\bc\s*\.\s*a\s*\.\s*c\.?\b/g, "cac")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+export interface CiqualFoodSuggestion {
+  id: string;
+  name: string;
+  shortLabel: string;
+  defaultServingG: number;
+  servingKcal: number;
+  insertText: string;
+}
+
+function buildFoodSuggestion(entry: CiqualEntry): CiqualFoodSuggestion {
+  const shortLabel = entry.name.split(" (")[0].trim();
+  const servingKcal = Math.round((entry.per100g.kcal * entry.defaultServingG) / 100);
+  return {
+    id: entry.id,
+    name: entry.name,
+    shortLabel,
+    defaultServingG: entry.defaultServingG,
+    servingKcal,
+    insertText: `${shortLabel} ${entry.defaultServingG} g`,
+  };
+}
+
+/**
+ * Découpe le brouillon saisi autour du dernier séparateur (, ; + retour ligne ou "et"/"avec")
+ * et isole une éventuelle quantité tapée juste avant ("150 g de ", "2 tranches de ", "2 ").
+ */
+export function extractActiveFoodFragment(rawInput: string): {
+  prefix: string;
+  quantityPrefix: string;
+  query: string;
+} {
+  if (typeof rawInput !== "string" || rawInput.length === 0) {
+    return { prefix: "", quantityPrefix: "", query: "" };
+  }
+
+  const delimRe = /(?:[,;\n+]|\s+(?:et|avec)\s+)/gi;
+  let splitIdx = 0;
+  let match: RegExpExecArray | null;
+  while ((match = delimRe.exec(rawInput)) !== null) {
+    splitIdx = match.index + match[0].length;
+  }
+
+  const prefix = rawInput.slice(0, splitIdx);
+  const rawTail = rawInput.slice(splitIdx);
+  const leadingWsMatch = rawTail.match(/^\s*/);
+  const leadingWs = leadingWsMatch ? leadingWsMatch[0] : "";
+  const tailTrimmed = rawTail.slice(leadingWs.length);
+
+  const qtyMatch = tailTrimmed.match(
+    /^(\d+(?:[.,]\d+)?\s*(?:kg|g|gr|grammes?|ml|cl|tranches?|tartines?|morceaux?|cuillères?|cuilleres?|cas|cac|bols?|tasses?|verres?)?(?:\s+d['’eu]?\s*)?|\d+\s+|(?:un|une|deux|trois|quatre|cinq|six)\s+(?:tranches?\s+d['’e]?\s*|tartines?\s+d['’e]?\s*)?)/i
+  );
+
+  if (qtyMatch && qtyMatch[0].length > 0 && qtyMatch[0].length < tailTrimmed.length) {
+    return {
+      prefix: `${prefix}${leadingWs}`,
+      quantityPrefix: qtyMatch[0],
+      query: tailTrimmed.slice(qtyMatch[0].length),
+    };
+  }
+
+  return {
+    prefix: `${prefix}${leadingWs}`,
+    quantityPrefix: "",
+    query: tailTrimmed,
+  };
+}
+
+/**
+ * Recherche en temps réel insensible aux accents et ligatures dans la table ANSES Ciqual.
+ */
+export function searchCiqualSuggestions(
+  rawInput: string,
+  limit = 6
+): CiqualFoodSuggestion[] {
+  const { query } = extractActiveFoodFragment(rawInput);
+  const q = normalizeText(query);
+  if (q.length < 2) return [];
+
+  const scored: Array<{
+    entry: CiqualEntry;
+    score: number;
+    bestLen: number;
+  }> = [];
+
+  for (const entry of CIQUAL_REFERENCE) {
+    if (entry.id === "ciq-plat-prepare-generique") continue;
+    let bestScore = 0;
+    let bestLen = Number.MAX_SAFE_INTEGER;
+
+    for (const candidate of [entry.name.split(" (")[0], ...entry.aliases]) {
+      const norm = normalizeText(candidate);
+      if (!norm) continue;
+      let score = 0;
+      if (norm.startsWith(q)) {
+        score = 100;
+      } else {
+        const words = norm.split(/\s+/);
+        if (words.some((w) => w.startsWith(q))) {
+          score = 75;
+        } else if (norm.includes(q)) {
+          score = 45;
+        }
+      }
+      if (score > bestScore || (score === bestScore && score > 0 && norm.length < bestLen)) {
+        bestScore = score;
+        bestLen = norm.length;
+      }
+    }
+
+    if (bestScore > 0) {
+      scored.push({ entry, score: bestScore, bestLen });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.bestLen - b.bestLen);
+  return scored.slice(0, Math.max(1, limit)).map((s) => buildFoodSuggestion(s.entry));
+}
+
+export function applyFoodSuggestionToDraft(
+  currentDraft: string,
+  suggestion: CiqualFoodSuggestion
+): string {
+  const { prefix, quantityPrefix } = extractActiveFoodFragment(currentDraft);
+  if (quantityPrefix.trim().length > 0) {
+    return `${prefix}${quantityPrefix}${suggestion.shortLabel}, `;
+  }
+  return `${prefix}${suggestion.insertText}, `;
+}
+
+const STARTER_IDS_BY_SLOT: Record<MealType, string[]> = {
+  breakfast: [
+    "ciq-cafe-the",
+    "ciq-pain-complet",
+    "ciq-oeuf",
+    "ciq-flocons-avoine",
+    "ciq-yaourt-grec",
+  ],
+  lunch: [
+    "ciq-poulet-filet",
+    "ciq-riz-basmati",
+    "ciq-salade-verte",
+    "ciq-pain-gris",
+    "ciq-jambon-blanc",
+  ],
+  snack: [
+    "ciq-pomme",
+    "ciq-banane",
+    "ciq-yaourt-nature",
+    "ciq-amandes",
+    "ciq-chocolat-noir",
+  ],
+  dinner: [
+    "ciq-saumon-cuit",
+    "ciq-soupe-legumes",
+    "ciq-pates-cuites",
+    "ciq-haricots-verts",
+    "ciq-fromage-blanc",
+  ],
+};
+
+export function getQuickMealStarters(mealType: MealType): CiqualFoodSuggestion[] {
+  const ids = STARTER_IDS_BY_SLOT[mealType] ?? STARTER_IDS_BY_SLOT.lunch;
+  const list: CiqualFoodSuggestion[] = [];
+  for (const id of ids) {
+    const found = CIQUAL_REFERENCE.find((entry) => entry.id === id);
+    if (found) {
+      list.push(buildFoodSuggestion(found));
+    }
+  }
+  return list;
 }
 
 const FRENCH_NUMBER_WORDS: Record<string, number> = {

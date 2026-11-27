@@ -40,6 +40,7 @@ import {
 import { computeBmrDeficitBreakdown } from "@/lib/metabolic-engine";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { ImeSafeTextarea } from "@/components/ui/ImeSafeInput";
+import { FoodAutocompleteBar } from "@/components/ui/FoodAutocompleteBar";
 
 type ScannerDraftPayload = Omit<MealEntry, "id" | "createdAt" | "dateKey" | "revisions">;
 
@@ -1024,6 +1025,14 @@ export function MealScannerView({
                       }}
                       placeholder={activeSlotSpec.placeholder}
                       className="w-full rounded-xl bg-slate-950/90 border border-slate-700 focus:border-emerald-400 outline-none p-3 text-sm text-white placeholder:text-slate-500"
+                    />
+                    <FoodAutocompleteBar
+                      draft={activeNotes}
+                      mealType={mealType}
+                      onPickText={(val) => {
+                        setTextNotesBySlot((prev) => ({ ...prev, [mealType]: val }));
+                        setTextDraftBySlot((prev) => ({ ...prev, [mealType]: null }));
+                      }}
                     />
                   </div>
 

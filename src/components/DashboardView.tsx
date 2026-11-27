@@ -48,6 +48,7 @@ import { InfoTip } from "@/components/ui/InfoTip";
 import { resolveFastingProtocolGlossaryId } from "@/data/glossary-terms";
 import { HeroEnergyOrb, LiveTileIcon } from "@/components/ui/LiveMetricVisuals";
 import { ImeSafeTextarea } from "@/components/ui/ImeSafeInput";
+import { FoodAutocompleteBar } from "@/components/ui/FoodAutocompleteBar";
 import {
   AnimatedNumber,
   CelebrationBurst,
@@ -848,17 +849,16 @@ export function DashboardView({
           type="button"
           whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
           transition={SPRING_SNAPPY}
-          onClick={() => {
-            triggerLightHaptic();
-            setWaterSplashTick((t) => t + 1);
-            onAddWater(250);
-          }}
-          className="vp-card flex flex-col items-center justify-center gap-1.5 rounded-2xl border-sky-400/30 px-2 py-2.5 text-center hover:border-sky-400/60"
+          onClick={() => openSheet("hydration")}
+          className="vp-card flex flex-col items-center justify-center gap-1 rounded-2xl border-sky-400/30 px-2 py-2.5 text-center hover:border-sky-400/60"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-500/15 text-sky-300">
             <Droplets className="h-4 w-4" />
           </span>
-          <span className="text-[11px] font-extrabold text-white tabular-nums">+250 mL</span>
+          <span className="text-[11px] font-extrabold leading-tight text-white">Eau</span>
+          <span className="text-[10px] font-bold leading-none text-sky-300 tabular-nums">
+            {todayBalance.waterMl} mL
+          </span>
         </motion.button>
 
         <motion.button
@@ -1748,34 +1748,72 @@ export function DashboardView({
         size="md"
       >
         <div className="space-y-4">
-          <div className="rounded-2xl border border-sky-400/30 bg-sky-500/10 p-4 text-center">
-            <p className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-sky-200">
-              <span>Objectif du jour</span>
-              <InfoTip term="hydration_efsa" />
-            </p>
-            <p className="mt-1 font-display text-3xl font-extrabold text-white tabular-nums">
-              {todayBalance.waterMl} / {anthro.targets.waterMl} mL
-            </p>
-            <p className="mt-1 text-xs text-sky-200">
+          <div className="relative overflow-hidden rounded-2xl border border-sky-400/30 bg-sky-500/10 p-4 space-y-3">
+            <CelebrationBurst triggerKey={waterSplashTick} variant="water" />
+            <div className="flex items-center gap-4">
+              <LiveTileIcon
+                kind="hydration"
+                size={58}
+                ratio={clampRingProgress(todayBalance.waterMl, anthro.targets.waterMl)}
+                splashTrigger={waterSplashTick}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="inline-flex items-center gap-1 text-xs font-semibold text-sky-200">
+                    <span>Bu aujourd&apos;hui</span>
+                    <InfoTip term="hydration_efsa" />
+                  </p>
+                  <span className="rounded-full bg-sky-500/20 px-2.5 py-0.5 text-xs font-extrabold text-sky-300 tabular-nums">
+                    {Math.round(
+                      clampRingProgress(todayBalance.waterMl, anthro.targets.waterMl) * 100
+                    )}{" "}
+                    %
+                  </span>
+                </div>
+                <p className="mt-0.5 font-display text-2xl sm:text-3xl font-extrabold text-white tabular-nums">
+                  <AnimatedNumber value={todayBalance.waterMl} suffix=" mL" />{" "}
+                  <span className="text-sm font-semibold text-slate-400">
+                    / {anthro.targets.waterMl} mL
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-500/20">
+              <div
+                className="vp-gpu-bar h-full w-full rounded-full bg-sky-400"
+                style={{
+                  transform: `scaleX(${Math.max(
+                    0.02,
+                    clampRingProgress(todayBalance.waterMl, anthro.targets.waterMl)
+                  )})`,
+                }}
+              />
+            </div>
+
+            <p className="text-[11px] text-sky-200">
               {profile.dailyWaterGoalMl
                 ? `Cible personnalisée (${profile.dailyWaterGoalMl} mL · Auto EFSA : ${anthro.autoWaterMl} mL)`
-                : `Calcul Auto EFSA ajusté : ${anthro.autoWaterMl} mL/j hors eau des aliments.`}
+                : `Objectif EFSA ajusté : ${anthro.autoWaterMl} mL/j hors eau des aliments.`}
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2.5">
             {[250, 500, 750].map((ml) => (
-              <button
+              <motion.button
                 key={ml}
                 type="button"
+                whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
+                transition={SPRING_SNAPPY}
                 onClick={() => {
                   triggerLightHaptic();
+                  setWaterSplashTick((t) => t + 1);
                   onAddWater(ml);
                 }}
-                className="rounded-2xl border border-sky-400/35 bg-sky-500/15 py-3 text-sm font-bold text-sky-200 hover:bg-sky-500/25"
+                className="rounded-2xl border border-sky-400/35 bg-sky-500/15 py-3.5 text-sm sm:text-base font-extrabold text-sky-200 hover:bg-sky-500/25 tabular-nums"
               >
                 +{ml} mL
-              </button>
+              </motion.button>
             ))}
           </div>
 
@@ -2112,51 +2150,51 @@ export function DashboardView({
         />
       </DetailSheet>
 
-      {/* SHEET 6 : Assiettes, Saisie écrite gratuite, Photos & Code-barres */}
+      {/* SHEET 6 : Ajouter un repas (Spacieux, Lisible, Auto-complétion en direct) */}
       <DetailSheet
         open={sheet === "barcode_meals"}
         onClose={() => setSheet(null)}
-        title="Assiettes & Scan — Photo, Écrit (Gratuit) ou Code-barres"
-        subtitle="Estimez vos repas par écrit gratuitement avec impact immédiat sur votre métabolisme de base et déficit"
+        title="Ajouter un repas"
+        subtitle="Écrivez, photographiez ou scannez un code-barres"
         size="lg"
       >
         <div className="space-y-4">
-          {/* 3 onglets clairs : Par écrit (Gratuit) | Photographier | Code-barres EAN */}
+          {/* 3 onglets spacieux : Écrire | Photo | Code-barres */}
           <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-500/25 bg-slate-900/70 p-1.5">
             <button
               type="button"
               onClick={() => setAssietteModalTab("text")}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs sm:text-sm font-extrabold transition ${
                 assietteModalTab === "text"
                   ? "bg-emerald-500 text-slate-950 shadow-sm"
                   : "text-slate-300 hover:text-white"
               }`}
             >
-              <PenLine className="h-3.5 w-3.5" />
-              <span className="truncate">Par écrit (Gratuit)</span>
+              <PenLine className="h-4 w-4" />
+              <span className="truncate">Écrire</span>
             </button>
             <button
               type="button"
               onClick={() => setAssietteModalTab("photo")}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs sm:text-sm font-extrabold transition ${
                 assietteModalTab === "photo"
                   ? "bg-cyan-500 text-slate-950 shadow-sm"
                   : "text-slate-300 hover:text-white"
               }`}
             >
-              <Camera className="h-3.5 w-3.5" />
-              <span className="truncate">Photo du plat</span>
+              <Camera className="h-4 w-4" />
+              <span className="truncate">Photo</span>
             </button>
             <button
               type="button"
               onClick={() => setAssietteModalTab("barcode")}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs sm:text-sm font-extrabold transition ${
                 assietteModalTab === "barcode"
                   ? "bg-amber-500 text-slate-950 shadow-sm"
                   : "text-slate-300 hover:text-white"
               }`}
             >
-              <ScanBarcode className="h-3.5 w-3.5" />
+              <ScanBarcode className="h-4 w-4" />
               <span className="truncate">Code-barres</span>
             </button>
           </div>
@@ -2178,30 +2216,17 @@ export function DashboardView({
             const isBusy = writtenLoadingSlot === writtenMealType;
 
             return (
-              <div className="space-y-3 rounded-2xl border border-emerald-400/25 bg-emerald-500/5 p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-white">
-                    Saisie indépendante par repas (chaque repas garde son contenu)
-                  </span>
-                  <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
-                    100 % GRATUIT · ILLIMITÉ · ANSES CIQUAL
-                  </span>
-                </div>
-
+              <div className="space-y-4 rounded-2xl border border-emerald-400/25 bg-emerald-500/5 p-4">
                 {fastedSlotsList.length > 0 && (
-                  <div className="rounded-xl border border-violet-400/30 bg-violet-500/10 px-3 py-2 text-[11px] text-violet-100 flex flex-wrap items-center justify-between gap-1.5">
-                    <span>
-                      Jeûne <strong>{fastedSlotsList[0] ? fastingSlotStatuses[fastedSlotsList[0].key].protocolBadge : ""}</strong> actif
-                      {fastedSlotsList[0] && fastingSlotStatuses[fastedSlotsList[0].key].eatingWindowLabel
-                        ? ` (${fastingSlotStatuses[fastedSlotsList[0].key].eatingWindowLabel})`
-                        : ""}{" "}
-                      · <strong>{fastedSlotsList.map((s) => s.label).join(", ")}</strong> automatiquement à{" "}
-                      <strong>Néant (0 kcal)</strong>
-                    </span>
+                  <div className="rounded-xl border border-violet-400/30 bg-violet-500/10 px-3 py-2 text-xs text-violet-100">
+                    Jeûne <strong>{fastedSlotsList[0] ? fastingSlotStatuses[fastedSlotsList[0].key].protocolBadge : ""}</strong>{" "}
+                    · <strong>{fastedSlotsList.map((s) => s.shortLabel).join(", ")}</strong> à{" "}
+                    <strong>0 kcal</strong>
                   </div>
                 )}
 
-                <div className="grid grid-cols-4 gap-1.5">
+                {/* Sélecteur 2x2 mobile / 4 colonnes desktop : spacieux & lisible */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {MEAL_SLOT_ORDER.map((slot) => {
                     const slotStatus = fastingSlotStatuses[slot.key];
                     const slotSavedMeals = todayMealsBySlot[slot.key];
@@ -2220,10 +2245,10 @@ export function DashboardView({
                       slotSavedMeals.length > 0
                         ? `${slotKcal} kcal`
                         : slotIsFasted
-                          ? "Néant (0)"
+                          ? "Jeûne (0)"
                           : slotHasDraft
-                            ? "Brouillon…"
-                            : "À saisir";
+                            ? "En cours…"
+                            : "Libre";
 
                     return (
                       <button
@@ -2233,21 +2258,21 @@ export function DashboardView({
                           setWrittenMealType(slot.key);
                           setWrittenError(null);
                         }}
-                        className={`flex flex-col items-center justify-center rounded-xl py-1.5 px-1 text-center transition ${
+                        className={`flex flex-col items-center justify-center rounded-2xl py-2.5 px-3 text-center transition ${
                           isSelected
                             ? "bg-emerald-500 text-slate-950 shadow-sm"
                             : slotIsFasted
                               ? "border border-violet-400/35 bg-violet-500/10 text-violet-200 hover:border-violet-400"
                               : slotSavedMeals.length > 0
                                 ? "border border-emerald-400/40 bg-emerald-500/10 text-emerald-200 hover:border-emerald-400"
-                                : "border border-slate-600/50 bg-slate-900/60 text-slate-300 hover:border-slate-500"
+                                : "border border-slate-600/50 bg-slate-900/60 text-slate-200 hover:border-slate-500"
                         }`}
                       >
-                        <span className="text-[11px] font-extrabold leading-tight">
+                        <span className="text-sm font-extrabold leading-tight">
                           {slot.shortLabel}
                         </span>
                         <span
-                          className={`text-[9px] font-bold leading-tight mt-0.5 tabular-nums ${
+                          className={`text-xs font-semibold leading-tight mt-0.5 tabular-nums ${
                             isSelected
                               ? "text-slate-900"
                               : slotIsFasted
@@ -2267,12 +2292,12 @@ export function DashboardView({
                 </div>
 
                 {writtenSavedBanner && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-xs text-emerald-100">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-2.5 text-sm text-emerald-100">
                     <span className="font-semibold flex-1 min-w-[180px]">{writtenSavedBanner}</span>
                     <button
                       type="button"
                       onClick={() => finishSaveAndReturnHome(writtenSavedBanner)}
-                      className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 hover:bg-emerald-400"
+                      className="rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
                     >
                       Terminé
                     </button>
@@ -2280,9 +2305,9 @@ export function DashboardView({
                 )}
 
                 {activeSlotMeals.length > 0 && (
-                  <div className="space-y-1.5 rounded-xl border border-emerald-400/30 bg-slate-950/75 p-2.5">
-                    <div className="flex items-center justify-between text-[11px] font-bold text-emerald-300">
-                      <span>Enregistré aujourd&apos;hui dans {activeSlotSpec.label}</span>
+                  <div className="space-y-2 rounded-2xl border border-emerald-400/30 bg-slate-950/75 p-3">
+                    <div className="flex items-center justify-between text-xs font-bold text-emerald-300">
+                      <span>{activeSlotSpec.label}</span>
                       <span className="tabular-nums">
                         {activeSlotMeals.reduce((s, m) => s + Math.round(m.caloriesCentral), 0)} kcal
                       </span>
@@ -2291,13 +2316,13 @@ export function DashboardView({
                       {activeSlotMeals.map((meal) => (
                         <div
                           key={meal.id}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/90 px-2.5 py-1.5 text-xs"
+                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-2 text-sm"
                         >
                           <div className="min-w-0 flex-1">
                             <p className="truncate font-semibold text-white">
                               {meal.userNotes?.trim() || meal.dishTitle}
                             </p>
-                            <p className="text-[10px] text-slate-400 tabular-nums">
+                            <p className="text-xs text-slate-400 tabular-nums">
                               {meal.caloriesCentral} kcal · P {meal.macros.proteinG}g · G {meal.macros.carbsG}g · L {meal.macros.fatG}g
                             </p>
                           </div>
@@ -2306,9 +2331,9 @@ export function DashboardView({
                               type="button"
                               aria-label={`Supprimer ${meal.dishTitle}`}
                               onClick={() => onDeleteMeal(meal.id)}
-                              className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 transition shrink-0"
+                              className="rounded-lg p-2 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 transition shrink-0"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-4 w-4" />
                             </button>
                           )}
                         </div>
@@ -2318,17 +2343,17 @@ export function DashboardView({
                 )}
 
                 {isSlotBlockedByFast ? (
-                  <div className="space-y-2.5 rounded-2xl border border-violet-400/35 bg-slate-950/85 p-3.5 text-xs">
+                  <div className="space-y-3 rounded-2xl border border-violet-400/35 bg-slate-950/85 p-4 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-extrabold text-white text-sm">
-                        {activeSlotSpec.label} : Néant (0 kcal)
+                      <p className="font-extrabold text-white">
+                        {activeSlotSpec.label} : Jeûne (0 kcal)
                       </p>
-                      <span className="rounded-full bg-violet-500/20 px-2.5 py-0.5 text-[10px] font-extrabold text-violet-200">
+                      <span className="rounded-full bg-violet-500/20 px-2.5 py-0.5 text-xs font-extrabold text-violet-200">
                         {activeFastingStatus.pillBadgeFr ?? "Jeûne actif"}
                       </span>
                     </div>
-                    <p className="text-slate-300 leading-relaxed">
-                      {activeFastingStatus.reasonFr} Vous n&apos;avez rien à enregistrer ici : vos autres repas restent complètement séparés.
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      {activeFastingStatus.reasonFr}
                     </p>
                     <button
                       type="button"
@@ -2338,17 +2363,17 @@ export function DashboardView({
                           [writtenMealType]: true,
                         }))
                       }
-                      className="rounded-xl border border-slate-600/70 bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-emerald-400"
+                      className="rounded-xl border border-slate-600/70 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-emerald-400"
                     >
                       J&apos;ai quand même mangé sur ce créneau
                     </button>
                   </div>
                 ) : (
                   <>
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px]">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs">
                         <span className="font-bold text-emerald-300">
-                          Repas pour : {activeSlotSpec.label}
+                          Qu&apos;avez-vous mangé ({activeSlotSpec.shortLabel}) ?
                         </span>
                         {activeSlotDraft.trim().length > 0 && (
                           <button
@@ -2361,12 +2386,12 @@ export function DashboardView({
                             }}
                             className="text-slate-400 hover:text-rose-300 font-semibold"
                           >
-                            Effacer ce repas
+                            Effacer
                           </button>
                         )}
                       </div>
                       <ImeSafeTextarea
-                        rows={2}
+                        rows={3}
                         value={activeSlotDraft}
                         onValueChange={(nextText) => {
                           setWrittenDraftsBySlot((prev) => ({
@@ -2380,44 +2405,62 @@ export function DashboardView({
                             }));
                           }
                         }}
-                        placeholder={activeSlotSpec.placeholder}
-                        className="w-full rounded-xl border border-slate-600/70 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                        placeholder="Ex : café au lait, 2 tartines, poulet..."
+                        className="w-full rounded-2xl border border-slate-600/70 bg-slate-950 p-3.5 text-base leading-relaxed text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                      />
+                      <FoodAutocompleteBar
+                        draft={activeSlotDraft}
+                        mealType={writtenMealType}
+                        onPickText={(nextText) => {
+                          setWrittenDraftsBySlot((prev) => ({
+                            ...prev,
+                            [writtenMealType]: nextText,
+                          }));
+                          if (writtenEstimateSourceBySlot[writtenMealType] !== nextText.trim()) {
+                            setWrittenEstimatesBySlot((prev) => ({
+                              ...prev,
+                              [writtenMealType]: null,
+                            }));
+                          }
+                        }}
                       />
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-2">
                       {onSaveMeal && (
                         <button
                           type="button"
                           disabled={isBusy}
                           onClick={() => void saveWrittenMealForSlot(writtenMealType)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
+                          className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-4 py-3.5 text-sm font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
                         >
-                          <Check className="h-3.5 w-3.5" />
+                          <Check className="h-4 w-4" />
                           {isBusy ? "Enregistrement..." : `Enregistrer (${activeSlotSpec.shortLabel})`}
                         </button>
                       )}
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void computeWrittenEstimateForSlot(writtenMealType)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-60"
-                      >
-                        <Sparkles className="h-3.5 w-3.5" />
-                        {isBusy ? "Calcul..." : "Estimer avant (Gratuit)"}
-                      </button>
-                      {onOpenWrittenMeal && (
+                      <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
-                          onClick={() => {
-                            setSheet(null);
-                            onOpenWrittenMeal();
-                          }}
-                          className="ml-auto rounded-xl border border-slate-600/70 px-3 py-2 text-[11px] font-bold text-slate-200 hover:border-cyan-400"
+                          disabled={isBusy}
+                          onClick={() => void computeWrittenEstimateForSlot(writtenMealType)}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-emerald-400/50 bg-emerald-500/15 px-3 py-2.5 text-xs sm:text-sm font-bold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-60"
                         >
-                          Vue complète →
+                          <Sparkles className="h-4 w-4" />
+                          {isBusy ? "Calcul..." : "Voir les calories"}
                         </button>
-                      )}
+                        {onOpenWrittenMeal && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSheet(null);
+                              onOpenWrittenMeal();
+                            }}
+                            className="inline-flex items-center justify-center rounded-2xl border border-slate-600/70 px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-200 hover:border-cyan-400"
+                          >
+                            Vue complète →
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {writtenError && (
