@@ -24,6 +24,7 @@ import {
 } from "@/types/vitalpulse";
 import { canRunVisionScan } from "@/lib/billing-bridge";
 import { compressImageFile } from "@/lib/native-bridge";
+import { ImeSafeTextarea } from "@/components/ui/ImeSafeInput";
 
 interface FridgeChefViewProps {
   remainingKcal: number;
@@ -379,10 +380,10 @@ export function FridgeChefView({
           <label className="block text-xs font-semibold text-emerald-300 mb-1">
             Aliments cachés, restes ou contraintes (en dessous de la photo) :
           </label>
-          <textarea
+          <ImeSafeTextarea
             rows={2}
             value={userNotes}
-            onChange={(e) => setUserNotes(e.target.value)}
+            onValueChange={setUserNotes}
             placeholder="Ex : j'ai aussi du riz basmati, 3 œufs, des courgettes à finir vite, envie d'un dîner rapide en 15 min..."
             className="w-full rounded-xl bg-slate-950 border border-slate-700 p-3 text-sm text-white placeholder:text-slate-500"
           />

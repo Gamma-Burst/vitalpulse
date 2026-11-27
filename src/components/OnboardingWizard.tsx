@@ -28,6 +28,7 @@ import {
 import { SPORT_DISCIPLINES_CATALOG } from "@/data/exercises-compendium";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { BirthDateField } from "@/components/ui/BirthDateField";
+import { ImeSafeTextInput } from "@/components/ui/ImeSafeInput";
 import { computeAnthropometrics, isValidBirthDateIso, resolveEffectiveAge } from "@/lib/metabolic-engine";
 import {
   FASTING_PROTOCOLS,
@@ -429,10 +430,10 @@ export function OnboardingWizard({
                 <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                   Votre prénom ou pseudo
                 </label>
-                <input
+                <ImeSafeTextInput
                   type="text"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onValueChange={setName}
                   placeholder="Ex. Camille"
                   className="mt-1.5 w-full rounded-2xl border border-slate-500/25 bg-slate-900/60 px-4 py-3 text-sm text-white focus:border-emerald-400 focus:outline-none"
                 />

@@ -28,6 +28,7 @@ import {
 } from "@/lib/billing-bridge";
 import { computeFastingLiveStatus } from "@/lib/fasting-engine";
 import { FolloWeightLogo } from "@/components/ui/FolloWeightLogo";
+import { ImeSafeTextInput } from "@/components/ui/ImeSafeInput";
 import type { FwAiContextPayload } from "@/lib/fw-ai-engine";
 import { resolveEffectiveAge } from "@/lib/metabolic-engine";
 
@@ -464,10 +465,10 @@ export function FwAiCoachView({
         }}
         className="flex items-center gap-2"
       >
-        <input
+        <ImeSafeTextInput
           type="text"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onValueChange={setInput}
           placeholder="Ex: Calories d'un Big Mac, étude créatine, ou analyse ma journée…"
           className="flex-1 rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
         />

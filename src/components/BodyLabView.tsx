@@ -22,9 +22,8 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import {
-  BIOMARKER_CATALOG,
-} from "@/lib/blood-panel-engine";
+import { BIOMARKER_CATALOG } from "@/lib/blood-panel-engine";
+import { ImeSafeTextarea } from "@/components/ui/ImeSafeInput";
 import {
   buildNormalizedBase100Series,
   computeBodyComposition,
@@ -1199,10 +1198,10 @@ export function BodyLabView({
                     {bloodPhotoUrl ? "Photo chargée ✓" : "+ Photo bilan"}
                   </button>
                 </div>
-                <textarea
+                <ImeSafeTextarea
                   rows={3}
                   value={bloodRawText}
-                  onChange={(e) => setBloodRawText(e.target.value)}
+                  onValueChange={setBloodRawText}
                   placeholder="Collez ici les lignes de votre PDF labo (ex: Glycémie 0,92 g/L · HbA1c 5,4 % · LDL 1,12 g/L · Triglycérides 1,18 g/L · Créatinine 8,8 mg/L · ALAT 24 UI/L)…"
                   className="w-full rounded-lg bg-slate-950 border border-slate-800 p-2.5 text-xs text-white"
                 />

@@ -39,6 +39,7 @@ import {
 } from "@/lib/fasting-engine";
 import { computeBmrDeficitBreakdown } from "@/lib/metabolic-engine";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { ImeSafeTextarea } from "@/components/ui/ImeSafeInput";
 
 type ScannerDraftPayload = Omit<MealEntry, "id" | "createdAt" | "dateKey" | "revisions">;
 
@@ -1007,12 +1008,11 @@ export function MealScannerView({
                         </button>
                       )}
                     </div>
-                    <textarea
+                    <ImeSafeTextarea
                       id="meal-user-notes"
                       rows={4}
                       value={activeNotes}
-                      onChange={(e) => {
-                        const val = e.target.value;
+                      onValueChange={(val) => {
                         setTextNotesBySlot((prev) => ({ ...prev, [mealType]: val }));
                         setTextDraftBySlot((prev) => {
                           const existing = prev[mealType];
@@ -1070,11 +1070,11 @@ export function MealScannerView({
               >
                 Informations supplémentaires sur le plat (en dessous de la photo) :
               </label>
-              <textarea
+              <ImeSafeTextarea
                 id="meal-user-notes"
                 rows={3}
                 value={userNotes}
-                onChange={(e) => setUserNotes(e.target.value)}
+                onValueChange={setUserNotes}
                 placeholder="Ex : cuit avec 1 c.à.s d'huile d'olive, crème légère dans la sauce, 150 g de poulet, j'ai mangé les 3/4 de l'assiette..."
                 className="w-full rounded-xl bg-slate-950/90 border border-slate-700 focus:border-emerald-400 outline-none p-3 text-sm text-white placeholder:text-slate-500"
               />
@@ -1564,10 +1564,10 @@ export function MealScannerView({
               <label className="block text-xs font-semibold text-emerald-300 mb-1">
                 Modifier les précisions texte &amp; ré-analyser le plat :
               </label>
-              <textarea
+              <ImeSafeTextarea
                 rows={3}
                 value={editNotes}
-                onChange={(e) => setEditNotes(e.target.value)}
+                onValueChange={setEditNotes}
                 className="w-full rounded-xl bg-slate-950 border border-slate-700 p-3 text-xs text-white"
               />
             </div>

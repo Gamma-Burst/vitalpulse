@@ -38,6 +38,7 @@ import { PushScheduleSpec } from "@/lib/push-schedule-engine";
 import { GOAL_METRIC_CATALOG, GoalEvaluationSnapshot } from "@/lib/goals-celebration-engine";
 import { DetailSheet } from "@/components/ui/DetailSheet";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { ImeSafeTextInput } from "@/components/ui/ImeSafeInput";
 import { BirthDateField } from "@/components/ui/BirthDateField";
 import {
   formatBirthDateFr,
@@ -633,10 +634,10 @@ export function ProfileChallengesView({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           <label className="space-y-1">
             <span className="text-slate-400 block">Prénom / Profil</span>
-            <input
+            <ImeSafeTextInput
               type="text"
               value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              onValueChange={(name) => setForm({ ...form, name })}
               className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-white"
             />
           </label>
@@ -1182,17 +1183,17 @@ export function ProfileChallengesView({
             Créer un nouveau challenge ou rappel d&apos;objectif personnalisé :
           </strong>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-            <input
+            <ImeSafeTextInput
               type="text"
               value={chTitle}
-              onChange={(e) => setChTitle(e.target.value)}
+              onValueChange={setChTitle}
               placeholder="Titre (ex : 10 min marche après déjeuner)"
               className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-white"
             />
-            <input
+            <ImeSafeTextInput
               type="text"
               value={chDesc}
-              onChange={(e) => setChDesc(e.target.value)}
+              onValueChange={setChDesc}
               placeholder="Motivation / détail"
               className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-white"
             />
@@ -1242,10 +1243,10 @@ export function ProfileChallengesView({
                 className="ml-1.5 w-20 rounded-lg bg-slate-950 border border-slate-700 px-2 py-1.5 text-white"
               />
             </label>
-            <input
+            <ImeSafeTextInput
               type="text"
               value={chUnit}
-              onChange={(e) => setChUnit(e.target.value)}
+              onValueChange={setChUnit}
               placeholder="Unité"
               className="w-24 rounded-lg bg-slate-950 border border-slate-700 px-2 py-1.5 text-white"
             />

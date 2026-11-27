@@ -31,6 +31,7 @@ import {
   triggerLightHaptic,
 } from "@/lib/native-bridge";
 import { DetailSheet } from "@/components/ui/DetailSheet";
+import { ImeSafeTextInput } from "@/components/ui/ImeSafeInput";
 import {
   formatDecimalFr,
   parseDecimalInput,
@@ -424,11 +425,11 @@ export function GoalsManagerModal({
               <span className="block text-[11px] font-semibold text-slate-300">
                 Nom de votre objectif *
               </span>
-              <input
+              <ImeSafeTextInput
                 type="text"
                 required
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onValueChange={setTitle}
                 placeholder="Ex : Passer sous les 78 kg / 10 000 pas / 0 soda"
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
               />
@@ -485,10 +486,10 @@ export function GoalsManagerModal({
               <span className="block text-[11px] font-semibold text-slate-300">
                 Unité
               </span>
-              <input
+              <ImeSafeTextInput
                 type="text"
                 value={unit}
-                onChange={(e) => setUnit(e.target.value)}
+                onValueChange={setUnit}
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
               />
             </label>
