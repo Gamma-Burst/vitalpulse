@@ -137,27 +137,151 @@ export function parseHeartRateMeasurement(data: DataView): number {
   return data.getUint8(1);
 }
 
+export const HEART_RATE_SERVICE_UUID = "0000180d-0000-1000-8000-00805f9b34fb";
+export const HEART_RATE_MEASUREMENT_CHAR_UUID = "00002a37-0000-1000-8000-00805f9b34fb";
+export const BATTERY_SERVICE_UUID = "0000180f-0000-1000-8000-00805f9b34fb";
+export const BATTERY_LEVEL_CHAR_UUID = "00002a19-0000-1000-8000-00805f9b34fb";
+
+export function supportsNativeCapacitorBluetooth(): boolean {
+  if (typeof window === "undefined") return false;
+  const cap = (
+    window as unknown as {
+      Capacitor?: {
+        isNativePlatform?: () => boolean;
+        isPluginAvailable?: (name: string) => boolean;
+      };
+    }
+  ).Capacitor;
+  return Boolean(
+    cap?.isNativePlatform?.() && cap?.isPluginAvailable?.("BluetoothLe")
+  );
+}
+
 export function supportsWebBluetooth(): boolean {
   return typeof navigator !== "undefined" && "bluetooth" in navigator;
 }
 
+export function supportsAnyBluetooth(): boolean {
+  return supportsNativeCapacitorBluetooth() || supportsWebBluetooth();
+}
+
+export interface BluetoothConnectionResult {
+  deviceName: string;
+  transport: "capacitor-ble" | "web-bluetooth";
+  hasHeartRateStream: boolean;
+  batteryLevel?: number;
+  infoMessageFr?: string;
+  disconnect: () => void;
+}
+
 export async function connectBluetoothHeartRate(
   onBpm: (bpm: number, deviceName: string) => void
-): Promise<{ deviceName: string; disconnect: () => void }> {
+): Promise<BluetoothConnectionResult> {
+  // Branche A : Bluetooth LE natif Capacitor (application Android Google Play v1.1.3+)
+  if (supportsNativeCapacitorBluetooth()) {
+    const { BleClient } = await import("@capacitor-community/bluetooth-le");
+    await BleClient.initialize({ androidNeverForLocation: true });
+
+    const enabled = await BleClient.isEnabled();
+    if (!enabled) {
+      try {
+        await BleClient.requestEnable();
+      } catch {
+        throw new Error("Activez le Bluetooth de votre téléphone puis réessayez.");
+      }
+    }
+
+    const device = await BleClient.requestDevice({
+      optionalServices: [HEART_RATE_SERVICE_UUID, BATTERY_SERVICE_UUID],
+    });
+    const deviceName = device.name?.trim() || "Montre / Capteur BLE";
+    await BleClient.connect(device.deviceId);
+
+    let batteryLevel: number | undefined;
+    try {
+      const battView = await BleClient.read(
+        device.deviceId,
+        BATTERY_SERVICE_UUID,
+        BATTERY_LEVEL_CHAR_UUID
+      );
+      if (battView.byteLength >= 1) {
+        const pct = battView.getUint8(0);
+        if (pct >= 0 && pct <= 100) batteryLevel = pct;
+      }
+    } catch {
+      // Service batterie optionnel absent
+    }
+
+    let hasHeartRateStream = false;
+    let infoMessageFr: string | undefined;
+    try {
+      await BleClient.startNotifications(
+        device.deviceId,
+        HEART_RATE_SERVICE_UUID,
+        HEART_RATE_MEASUREMENT_CHAR_UUID,
+        (value: DataView) => {
+          const bpm = parseHeartRateMeasurement(value);
+          if (bpm > 25 && bpm < 240) {
+            onBpm(bpm, deviceName);
+          }
+        }
+      );
+      hasHeartRateStream = true;
+    } catch {
+      const batteryPart =
+        batteryLevel !== undefined ? ` (batterie ${batteryLevel}%)` : "";
+      infoMessageFr = `Appareil « ${deviceName} » détecté en Bluetooth${batteryPart}, mais la diffusion cardio standard (0x180D) n'est pas active sur cette montre. Activez « Diffusion FC » dans les réglages de votre montre, ou utilisez le Scan Capture IA / Import fichier juste au-dessus.`;
+    }
+
+    return {
+      deviceName,
+      transport: "capacitor-ble",
+      hasHeartRateStream,
+      batteryLevel,
+      infoMessageFr,
+      disconnect: () => {
+        void (async () => {
+          if (hasHeartRateStream) {
+            try {
+              await BleClient.stopNotifications(
+                device.deviceId,
+                HEART_RATE_SERVICE_UUID,
+                HEART_RATE_MEASUREMENT_CHAR_UUID
+              );
+            } catch {
+              // noop
+            }
+          }
+          try {
+            await BleClient.disconnect(device.deviceId);
+          } catch {
+            // noop
+          }
+        })();
+      },
+    };
+  }
+
+  // Branche B : Web Bluetooth (Google Chrome Android / Desktop)
   if (!supportsWebBluetooth()) {
     throw new Error(
-      "Web Bluetooth n'est pas disponible sur ce navigateur. Utilisez Chrome Android/Desktop ou importez un fichier d'export montre."
+      "Bluetooth direct indisponible sur ce navigateur. Utilisez l'app FolloWeight 1.1.3+ sur Android, Google Chrome, ou importez une capture/fichier ci-dessus."
     );
   }
   const nav = navigator as unknown as {
     bluetooth: {
-      requestDevice: (opts: { filters?: Array<{ services: Array<number | string> }>; optionalServices?: Array<number | string> }) => Promise<{
+      requestDevice: (opts: {
+        acceptAllDevices?: boolean;
+        filters?: Array<{ services: Array<number | string> }>;
+        optionalServices?: Array<number | string>;
+      }) => Promise<{
         name?: string;
         gatt?: {
           connect: () => Promise<{
             disconnect: () => void;
             getPrimaryService: (svc: string) => Promise<{
               getCharacteristic: (ch: string) => Promise<{
+                readValue?: () => Promise<DataView>;
                 startNotifications: () => Promise<void>;
                 addEventListener: (ev: string, fn: (e: Event) => void) => void;
               }>;
@@ -169,8 +293,8 @@ export async function connectBluetoothHeartRate(
   };
 
   const device = await nav.bluetooth.requestDevice({
-    filters: [{ services: ["heart_rate"] }],
-    optionalServices: ["battery_service"],
+    acceptAllDevices: true,
+    optionalServices: ["heart_rate", "battery_service"],
   });
 
   if (!device.gatt) {
@@ -178,23 +302,51 @@ export async function connectBluetoothHeartRate(
   }
 
   const server = await device.gatt.connect();
-  const service = await server.getPrimaryService("heart_rate");
-  const char = await service.getCharacteristic("heart_rate_measurement");
-  const deviceName = device.name || "Capteur Cardio BLE";
+  const deviceName = device.name?.trim() || "Montre / Capteur BLE";
 
-  char.addEventListener("characteristicvaluechanged", (ev: Event) => {
-    const target = ev.target as unknown as { value?: DataView };
-    if (target?.value) {
-      const bpm = parseHeartRateMeasurement(target.value);
-      if (bpm > 25 && bpm < 240) {
-        onBpm(bpm, deviceName);
+  let batteryLevel: number | undefined;
+  try {
+    const battSvc = await server.getPrimaryService("battery_service");
+    const battChar = await battSvc.getCharacteristic("battery_level");
+    if (battChar.readValue) {
+      const battView = await battChar.readValue();
+      if (battView.byteLength >= 1) {
+        const pct = battView.getUint8(0);
+        if (pct >= 0 && pct <= 100) batteryLevel = pct;
       }
     }
-  });
-  await char.startNotifications();
+  } catch {
+    // noop
+  }
+
+  let hasHeartRateStream = false;
+  let infoMessageFr: string | undefined;
+  try {
+    const service = await server.getPrimaryService("heart_rate");
+    const char = await service.getCharacteristic("heart_rate_measurement");
+    char.addEventListener("characteristicvaluechanged", (ev: Event) => {
+      const target = ev.target as unknown as { value?: DataView };
+      if (target?.value) {
+        const bpm = parseHeartRateMeasurement(target.value);
+        if (bpm > 25 && bpm < 240) {
+          onBpm(bpm, deviceName);
+        }
+      }
+    });
+    await char.startNotifications();
+    hasHeartRateStream = true;
+  } catch {
+    const batteryPart =
+      batteryLevel !== undefined ? ` (batterie ${batteryLevel}%)` : "";
+    infoMessageFr = `Appareil « ${deviceName} » détecté en Bluetooth${batteryPart}, mais la diffusion cardio standard (0x180D) n'est pas active sur cette montre. Activez « Diffusion FC » dans les réglages de votre montre, ou utilisez le Scan Capture IA / Import fichier juste au-dessus.`;
+  }
 
   return {
     deviceName,
+    transport: "web-bluetooth",
+    hasHeartRateStream,
+    batteryLevel,
+    infoMessageFr,
     disconnect: () => {
       try {
         server.disconnect();

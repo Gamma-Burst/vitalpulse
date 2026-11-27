@@ -28,10 +28,16 @@ import {
   isAppleTouchDevice,
   ParsedWearableSnapshot,
   searchWearableEcosystems,
+  supportsAnyBluetooth,
+  supportsNativeCapacitorBluetooth,
   supportsWebBluetooth,
   WEARABLE_ECOSYSTEMS,
 } from "@/lib/wearables-bridge";
-import { compressImageFile, triggerLightHaptic } from "@/lib/native-bridge";
+import {
+  compressImageFile,
+  detectPlatformCapabilities,
+  triggerLightHaptic,
+} from "@/lib/native-bridge";
 
 export interface WearablesSyncSheetProps {
   open: boolean;
@@ -51,7 +57,10 @@ export function WearablesSyncSheet({
   onApplySync,
 }: WearablesSyncSheetProps) {
   const [appleDevice, setAppleDevice] = useState(false);
-  const [bleSupported, setBleSupported] = useState(false);
+  const [bleMode, setBleMode] = useState<
+    "native" | "web" | "needs_app_update" | "unsupported"
+  >("unsupported");
+  const bleSupported = bleMode === "native" || bleMode === "web";
   const [brandQuery, setBrandQuery] = useState("");
   const [selectedEco, setSelectedEco] = useState<WearableEcosystem>(
     wearable.ecosystem && wearable.ecosystem !== "none"
@@ -83,7 +92,19 @@ export function WearablesSyncSheet({
   useEffect(() => {
     const isApple = isAppleTouchDevice();
     setAppleDevice(isApple);
-    setBleSupported(supportsWebBluetooth());
+    const caps = detectPlatformCapabilities();
+
+    if (supportsNativeCapacitorBluetooth()) {
+      setBleMode("native");
+    } else if (supportsWebBluetooth()) {
+      setBleMode("web");
+    } else if (caps.isCapacitorNative && caps.isAndroid) {
+      setBleMode("needs_app_update");
+    } else if (supportsAnyBluetooth()) {
+      setBleMode("web");
+    } else {
+      setBleMode("unsupported");
+    }
 
     if (
       isApple &&
@@ -177,16 +198,17 @@ export function WearablesSyncSheet({
   async function handleConnectBle() {
     setErrorMsg(null);
     setStatusMsg(
-      "Recherche d'une montre, bracelet ou ceinture diffusant la fréquence cardiaque (BLE 0x180D)..."
+      "Recherche de montres, bracelets ou ceintures Bluetooth à proximité..."
     );
     try {
+      const targetEco = selectedEco === "none" ? "ble_hr" : selectedEco;
       const conn = await connectBluetoothHeartRate((bpm, deviceName) => {
         setLiveBpm(bpm);
         setBleDeviceName(deviceName);
         onApplySync({
           wearable: {
             ...wearable,
-            ecosystem: selectedEco === "none" ? "ble_hr" : selectedEco,
+            ecosystem: targetEco,
             deviceName,
             lastHeartRateBpm: bpm,
             lastSyncAt: new Date().toISOString(),
@@ -195,7 +217,26 @@ export function WearablesSyncSheet({
       });
       disconnectRef.current = conn.disconnect;
       setBleDeviceName(conn.deviceName);
-      setStatusMsg(`Connecté à ${conn.deviceName} · lecture BPM en direct activée.`);
+      onApplySync({
+        wearable: {
+          ...wearable,
+          ecosystem: targetEco,
+          deviceName: conn.deviceName,
+          lastSyncAt: new Date().toISOString(),
+        },
+      });
+      const batteryPart =
+        conn.batteryLevel !== undefined ? ` (batterie ${conn.batteryLevel}%)` : "";
+      if (conn.hasHeartRateStream) {
+        setStatusMsg(
+          `Connecté à ${conn.deviceName}${batteryPart} · lecture BPM en direct activée.`
+        );
+      } else {
+        setStatusMsg(
+          conn.infoMessageFr ||
+            `Appareil « ${conn.deviceName} » connecté en Bluetooth${batteryPart}.`
+        );
+      }
     } catch (err) {
       setStatusMsg(null);
       setErrorMsg(err instanceof Error ? err.message : "Connexion Bluetooth annulée.");
@@ -523,11 +564,15 @@ export function WearablesSyncSheet({
                 <p className="mt-1 text-[11px] text-slate-400">
                   {bleDeviceName
                     ? `Connecté à : ${bleDeviceName}`
-                    : bleSupported
-                      ? "Diffusion FC 0x180D compatible Garmin, Polar, Suunto, Coros, Xiaomi, Huawei & ceintures cardio."
-                      : appleDevice
-                        ? "Safari iOS bloque Web Bluetooth : utilisez le Scan Capture IA, le fichier ou le Raccourci ci-contre."
-                        : "Disponible sur Chrome Android ou ordinateur pour capter votre cardio en direct."}
+                    : bleMode === "native"
+                      ? "Bluetooth natif Android actif : détecte montres, bracelets et ceintures cardio à proximité."
+                      : bleMode === "web"
+                        ? "Détecte montres, bracelets et ceintures cardio BLE (0x180D) sur Chrome Android / Bureau."
+                        : bleMode === "needs_app_update"
+                          ? "Mettez à jour l'app FolloWeight en version 1.1.3 sur Google Play (Test interne) pour activer le Bluetooth natif directement ici."
+                          : appleDevice
+                            ? "Safari iOS bloque Web Bluetooth : utilisez le Scan Capture IA, le fichier ou le Raccourci ci-contre."
+                            : "Ouvrez sur Chrome Android/Bureau ou installez FolloWeight 1.1.3+ sur Google Play pour activer le Bluetooth direct."}
                 </p>
               </div>
               {bleSupported ? (
@@ -541,7 +586,9 @@ export function WearablesSyncSheet({
                 </button>
               ) : (
                 <div className="mt-3 rounded-xl border border-slate-500/20 bg-slate-500/10 px-3 py-2 text-center text-[11px] font-semibold text-slate-300">
-                  BLE non supporté par ce navigateur
+                  {bleMode === "needs_app_update"
+                    ? "Bluetooth natif dispo dès la mise à jour 1.1.3"
+                    : "BLE non supporté par ce navigateur"}
                 </div>
               )}
             </div>

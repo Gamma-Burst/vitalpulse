@@ -16,6 +16,14 @@ const config: CapacitorConfig = {
       smallIcon: "ic_launcher",
       iconColor: "#10B981",
     },
+    BluetoothLe: {
+      displayStrings: {
+        scanning: "Recherche de montres et bracelets Bluetooth...",
+        cancel: "Annuler",
+        availableDevices: "Appareils Bluetooth détectés",
+        noDeviceFound: "Aucune montre ou capteur détecté à proximité",
+      },
+    },
   },
   ...(serverUrl && serverUrl.startsWith("https://")
     ? {

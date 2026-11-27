@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   buildUniversalShortcutSyncUrl,
+  HEART_RATE_MEASUREMENT_CHAR_UUID,
+  HEART_RATE_SERVICE_UUID,
   parseAppleWatchSyncParams,
   parseWearableExportText,
   searchWearableEcosystems,
+  supportsAnyBluetooth,
+  supportsNativeCapacitorBluetooth,
   WEARABLE_ECOSYSTEMS,
 } from "@/lib/wearables-bridge";
 
@@ -115,5 +119,38 @@ describe("Universal Wearables Hub (All Brands)", () => {
     const legacyApple = parseAppleWatchSyncParams("?aw_sync=1&steps=8200");
     expect(legacyApple?.steps).toBe(8200);
     expect(legacyApple?.sourceLabel).toBe("Apple Watch · Raccourci iOS");
+  });
+
+  afterEach(() => {
+    delete (globalThis as Record<string, unknown>).window;
+    delete (globalThis as Record<string, unknown>).navigator;
+  });
+
+  it("detects native Capacitor BluetoothLe plugin across Android 1.1.2 vs 1.1.3", () => {
+    expect(HEART_RATE_SERVICE_UUID).toBe("0000180d-0000-1000-8000-00805f9b34fb");
+    expect(HEART_RATE_MEASUREMENT_CHAR_UUID).toBe("00002a37-0000-1000-8000-00805f9b34fb");
+
+    // Environnement serveur sans window
+    expect(supportsNativeCapacitorBluetooth()).toBe(false);
+    expect(supportsAnyBluetooth()).toBe(false);
+
+    // Capacitor Android 1.1.2 (sans BluetoothLe)
+    (globalThis as Record<string, unknown>).window = {
+      Capacitor: {
+        isNativePlatform: () => true,
+        isPluginAvailable: (name: string) => name !== "BluetoothLe",
+      },
+    };
+    expect(supportsNativeCapacitorBluetooth()).toBe(false);
+
+    // Capacitor Android 1.1.3 (avec BluetoothLe natif)
+    (globalThis as Record<string, unknown>).window = {
+      Capacitor: {
+        isNativePlatform: () => true,
+        isPluginAvailable: (name: string) => name === "BluetoothLe",
+      },
+    };
+    expect(supportsNativeCapacitorBluetooth()).toBe(true);
+    expect(supportsAnyBluetooth()).toBe(true);
   });
 });
