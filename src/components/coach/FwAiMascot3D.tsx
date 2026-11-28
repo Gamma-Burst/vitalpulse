@@ -5,23 +5,28 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import gsap from "gsap";
 import { FolloWeightLogo } from "@/components/ui/FolloWeightLogo";
+import type { MascotGoalStatus } from "@/lib/fw-ai-engine";
 
 export type MascotMood = "idle" | "thinking" | "speaking" | "celebrating";
 
 export interface FwAiMascot3DProps {
   mood: MascotMood;
+  goalStatus?: MascotGoalStatus;
   size?: "compact" | "hero";
   onTap?: () => void;
 }
 
 export function FwAiMascot3D({
   mood,
+  goalStatus = "on_track",
   size = "compact",
   onTap,
 }: FwAiMascot3DProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const moodRef = useRef<MascotMood>(mood);
   moodRef.current = mood;
+  const goalStatusRef = useRef<MascotGoalStatus>(goalStatus);
+  goalStatusRef.current = goalStatus;
 
   const [loaded, setLoaded] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
@@ -91,6 +96,10 @@ export function FwAiMascot3D({
     skyRim.position.set(1.5, 0.8, 0.9);
     scene.add(skyRim);
 
+    const chestGlowLight = new THREE.PointLight(0x10b981, 0.6, 0.95);
+    chestGlowLight.position.set(0, -0.1, 0.55);
+    scene.add(chestGlowLight);
+
     // Anneau holographique flottant sous la mascotte
     const orbitGroup = new THREE.Group();
     orbitGroup.position.set(0, -0.52, 0);
@@ -141,6 +150,8 @@ export function FwAiMascot3D({
       });
     };
 
+    const chestLogoMaterials: THREE.MeshStandardMaterial[] = [];
+
     let disposed = false;
     const loader = new GLTFLoader();
     loader.load(
@@ -159,6 +170,26 @@ export function FwAiMascot3D({
         const c = new THREE.Vector3();
         scaledBox.getCenter(c);
         model.position.set(-c.x, -c.y + 0.04, -c.z);
+
+        model.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          const mats = Array.isArray(mesh.material)
+            ? mesh.material
+            : [mesh.material];
+          for (const mat of mats) {
+            if (!mat) continue;
+            const std = mat as THREE.MeshStandardMaterial;
+            if (
+              mesh.name.includes("FW_ChestLogo") ||
+              std.name.startsWith("FW_ChestLogoMat")
+            ) {
+              std.needsUpdate = true;
+              chestLogoMaterials.push(std);
+            }
+          }
+        });
+
         mascotRig.add(model);
         setLoaded(true);
       },
@@ -182,11 +213,33 @@ export function FwAiMascot3D({
     let rafId = 0;
     const startMs = performance.now();
     const targetRingColor = new THREE.Color(0x10b981);
+    const greenEmissive = new THREE.Color(0x10b981);
+    const greenBase = new THREE.Color(0x059669);
+    const redEmissive = new THREE.Color(0xff1e2d);
+    const redBase = new THREE.Color(0xdc2626);
+    const greenLight = new THREE.Color(0x10b981);
+    const redLight = new THREE.Color(0xff1e2d);
 
     const renderFrame = (now: number) => {
       if (disposed) return;
       const t = (now - startMs) / 1000;
       const m = moodRef.current;
+      const gs = goalStatusRef.current;
+
+      // Logo torse FW : clignotement rouge doux si objectifs incomplets, vert émeraude sinon
+      const redPulse = 0.25 + Math.pow(0.5 + 0.5 * Math.sin(t * 3.4), 1.6) * 2.05;
+      const greenSteady = 1.38 + Math.sin(t * 2.1) * 0.16;
+      const targetEmissive = gs === "attention" ? redEmissive : greenEmissive;
+      const targetBase = gs === "attention" ? redBase : greenBase;
+      const targetIntensity = gs === "attention" ? redPulse : greenSteady;
+
+      for (const mat of chestLogoMaterials) {
+        mat.emissive.lerp(targetEmissive, 0.16);
+        mat.color.lerp(targetBase, 0.16);
+        mat.emissiveIntensity = targetIntensity;
+      }
+      chestGlowLight.color.lerp(gs === "attention" ? redLight : greenLight, 0.16);
+      chestGlowLight.intensity = gs === "attention" ? 0.35 + redPulse * 0.45 : 0.65;
 
       if (m === "thinking") {
         mascotRig.position.y = Math.sin(t * 5.2) * 0.04;
@@ -209,7 +262,13 @@ export function FwAiMascot3D({
         mascotRig.scale.setScalar(1.03);
         ringMesh.rotation.z += 0.032;
         innerRingMesh.rotation.z -= 0.028;
-        targetRingColor.setHex(m === "celebrating" ? 0xf59e0b : 0x10b981);
+        targetRingColor.setHex(
+          gs === "attention"
+            ? 0xf87171
+            : m === "celebrating"
+              ? 0xf59e0b
+              : 0x10b981
+        );
         ringMat.color.lerp(targetRingColor, 0.14);
         ringMat.opacity = 0.75;
       } else {
@@ -220,9 +279,10 @@ export function FwAiMascot3D({
         mascotRig.scale.setScalar(1.0);
         ringMesh.rotation.z += 0.012;
         innerRingMesh.rotation.z -= 0.01;
-        targetRingColor.setHex(0x10b981);
+        targetRingColor.setHex(gs === "attention" ? 0xef4444 : 0x10b981);
         ringMat.color.lerp(targetRingColor, 0.1);
-        ringMat.opacity = 0.56;
+        ringMat.opacity =
+          gs === "attention" ? 0.42 + Math.sin(t * 3.4) * 0.24 : 0.56;
       }
 
       renderer.render(scene, camera);
@@ -310,15 +370,30 @@ export function FwAiMascot3D({
         </div>
       )}
       <span
-        className={`pointer-events-none absolute bottom-1 right-1.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold tracking-tight backdrop-blur ${
-          mood === "thinking"
-            ? "bg-sky-500/25 text-sky-200 border border-sky-400/40"
-            : mood === "speaking"
-              ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/40"
-              : "bg-slate-950/75 text-emerald-300/90 border border-slate-700/70"
+        className={`pointer-events-none absolute bottom-1 right-1.5 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold tracking-tight backdrop-blur ${
+          goalStatus === "attention"
+            ? "bg-rose-950/80 text-rose-200 border border-rose-400/50"
+            : mood === "thinking"
+              ? "bg-sky-500/25 text-sky-200 border border-sky-400/40"
+              : mood === "speaking"
+                ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/40"
+                : "bg-slate-950/75 text-emerald-300/90 border border-emerald-400/35"
         }`}
       >
-        {mood === "thinking" ? "Analyse…" : mood === "speaking" ? "En ligne" : "3D IA"}
+        <span
+          className={`h-1.5 w-1.5 rounded-full ${
+            goalStatus === "attention"
+              ? "bg-rose-400 animate-pulse"
+              : "bg-emerald-400"
+          }`}
+        />
+        {mood === "thinking"
+          ? "Analyse…"
+          : mood === "speaking"
+            ? "En ligne"
+            : goalStatus === "attention"
+              ? "Objectifs"
+              : "3D IA"}
       </span>
     </button>
   );

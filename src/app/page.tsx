@@ -77,6 +77,7 @@ import { BodyLabSubTab, BodyLabView } from "@/components/BodyLabView";
 import { ProfileChallengesView } from "@/components/ProfileChallengesView";
 import { MedicalHubView } from "@/components/MedicalHubView";
 import { FastingView } from "@/components/FastingView";
+import { computeDailyGoalHealthStatus } from "@/lib/fw-ai-engine";
 import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { BarcodeScannerModal } from "@/components/BarcodeScannerModal";
 import { WearablesSyncSheet } from "@/components/WearablesSyncSheet";
@@ -192,7 +193,6 @@ const DESKTOP_SECONDARY_TABS: {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: "fw_ai", label: "Coach IA", icon: Sparkles },
   { id: "profile", label: "Profil & réglages", icon: UserCheck },
   { id: "medical", label: "Repères santé", icon: BookOpen },
 ];
@@ -984,6 +984,18 @@ export default function VitalPulseApp() {
   const isNutritionTab =
     activeTab === "scanner" || activeTab === "fridge" || activeTab === "fasting";
 
+  const dailyGoalHealth = computeDailyGoalHealthStatus({
+    intakeKcal: todayBalance.intakeKcal,
+    targetIntakeKcal: todayBalance.targetIntakeKcal,
+    proteinG: todayBalance.macros.proteinG,
+    targetProteinG: anthro.targets.proteinG,
+    waterMl: todayBalance.waterMl,
+    targetWaterMl: anthro.targets.waterMl,
+    rawSteps: todayBalance.rawSteps,
+    dailyStepGoal: state.profile.dailyStepGoal,
+    workoutMinutes: todayBalance.workoutMinutes,
+  });
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen max-w-[100vw] overflow-x-clip bg-[var(--vp-bg)] text-[var(--vp-text)] vp-main-pb lg:flex">
@@ -1059,6 +1071,52 @@ export default function VitalPulseApp() {
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerLightHaptic();
+                  navigateToTab("fw_ai");
+                }}
+                aria-label="Ouvrir Coach IA 3D"
+                className={`mt-2 w-full flex items-center justify-between gap-2.5 rounded-2xl border-2 px-3.5 py-3 text-left transition shadow-md ${
+                  activeTab === "fw_ai"
+                    ? "border-emerald-400 bg-emerald-500 text-slate-950 shadow-emerald-500/25"
+                    : "border-emerald-500/50 bg-gradient-to-r from-emerald-500/18 via-emerald-500/10 to-cyan-500/15 text-[var(--vp-text)] hover:border-emerald-400 hover:from-emerald-500/25"
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl shadow-sm ${
+                      activeTab === "fw_ai"
+                        ? "bg-slate-950 text-emerald-400"
+                        : "bg-emerald-500 text-slate-950 shadow-emerald-500/35"
+                    }`}
+                  >
+                    <Sparkles className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold tracking-tight leading-tight">
+                      Coach IA
+                    </div>
+                    <div
+                      className={`text-[11px] font-semibold truncate ${
+                        activeTab === "fw_ai" ? "text-slate-900/80" : "text-emerald-400"
+                      }`}
+                    >
+                      Mascotte 3D · Gemini
+                    </div>
+                  </div>
+                </div>
+                <span
+                  title={dailyGoalHealth.reasonFr}
+                  className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                    dailyGoalHealth.status === "on_track"
+                      ? "bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.9)]"
+                      : "bg-rose-500 animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.9)]"
+                  }`}
+                />
+              </button>
 
               <div className="pt-2 mt-2 border-t border-slate-500/15 space-y-1">
                 {DESKTOP_SECONDARY_TABS.map((t) => {
@@ -1174,15 +1232,39 @@ export default function VitalPulseApp() {
         {/* Main Content */}
         <div className="flex-1 min-w-0">
           {/* Topbar Mobile Épurée */}
-          <header className="lg:hidden sticky top-0 z-30 vp-mobile-header bg-[var(--vp-surface-glass)] backdrop-blur-md border-b border-slate-500/15 px-3 pb-2 flex items-center justify-between gap-2">
-            <FolloWeightLogo size={28} showWordmark={true} subtitle="" compactMobileWordmark />
+          <header className="lg:hidden sticky top-0 z-30 vp-mobile-header bg-[var(--vp-surface-glass)] backdrop-blur-md border-b border-slate-500/15 px-2.5 pb-2 flex items-center justify-between gap-1.5">
+            <FolloWeightLogo size={26} showWordmark={true} subtitle="" compactMobileWordmark />
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerLightHaptic();
+                  navigateToTab("fw_ai");
+                }}
+                aria-label="Ouvrir Coach IA 3D"
+                className={`inline-flex h-10 items-center gap-1.5 rounded-2xl border-2 px-3 text-xs font-extrabold tracking-tight transition shadow-sm ${
+                  activeTab === "fw_ai"
+                    ? "border-emerald-300 bg-emerald-500 text-slate-950 shadow-emerald-500/30"
+                    : "border-emerald-500/60 bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 text-[var(--vp-text)] hover:border-emerald-400"
+                }`}
+              >
+                <Sparkles className="h-4 w-4 shrink-0" />
+                <span className="whitespace-nowrap">Coach IA</span>
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    dailyGoalHealth.status === "on_track"
+                      ? "bg-emerald-300"
+                      : "bg-rose-400 animate-pulse"
+                  }`}
+                />
+              </button>
+
               {installPrompt && (
                 <button
                   type="button"
                   onClick={() => void installPrompt.prompt()}
-                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-[11px]"
+                  className="inline-flex h-8 items-center gap-1 px-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-[11px]"
                 >
                   <Download className="w-3 h-3" />
                   App

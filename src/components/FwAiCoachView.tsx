@@ -40,6 +40,7 @@ import { computeFastingLiveStatus } from "@/lib/fasting-engine";
 import { ImeSafeTextInput } from "@/components/ui/ImeSafeInput";
 import {
   buildPersonalizedFwAiBriefing,
+  computeDailyGoalHealthStatus,
   parseSimpleMarkdownBlocks,
   shouldEnableLiveWebSearch,
   type FwAiContextPayload,
@@ -355,6 +356,32 @@ export function FwAiCoachView({
     return "idle";
   }, [loading, justSpoke, todayBalance, anthro.targets.proteinG, profile.dailyStepGoal]);
 
+  const goalHealth = useMemo(
+    () =>
+      computeDailyGoalHealthStatus({
+        intakeKcal: todayBalance.intakeKcal,
+        targetIntakeKcal: todayBalance.targetIntakeKcal,
+        proteinG: todayBalance.macros.proteinG,
+        targetProteinG: anthro.targets.proteinG,
+        waterMl: todayBalance.waterMl,
+        targetWaterMl: anthro.targets.waterMl,
+        rawSteps: todayBalance.rawSteps,
+        dailyStepGoal: profile.dailyStepGoal,
+        workoutMinutes: todayBalance.workoutMinutes,
+      }),
+    [
+      todayBalance.intakeKcal,
+      todayBalance.targetIntakeKcal,
+      todayBalance.macros.proteinG,
+      anthro.targets.proteinG,
+      todayBalance.waterMl,
+      anthro.targets.waterMl,
+      todayBalance.rawSteps,
+      profile.dailyStepGoal,
+      todayBalance.workoutMinutes,
+    ]
+  );
+
   const hasUserMessages = messages.some((m) => m.role === "user");
 
   function handleMascotTap() {
@@ -493,6 +520,7 @@ export function FwAiCoachView({
           <div className="flex items-center gap-3 min-w-0">
             <FwAiMascot3D
               mood={mascotMood}
+              goalStatus={goalHealth.status}
               size={hasUserMessages ? "compact" : "hero"}
               onTap={handleMascotTap}
             />
@@ -504,6 +532,23 @@ export function FwAiCoachView({
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200">
                   <Globe className="h-3 w-3 shrink-0" />
                   Gemini · Web &amp; Données Live
+                </span>
+                <span
+                  title={goalHealth.reasonFr}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                    goalHealth.status === "on_track"
+                      ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200"
+                      : "border-rose-400/45 bg-rose-500/15 text-rose-200"
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      goalHealth.status === "on_track"
+                        ? "bg-emerald-400"
+                        : "bg-rose-400 animate-pulse"
+                    }`}
+                  />
+                  {goalHealth.pillLabelFr} ({goalHealth.metCount}/{goalHealth.totalCount})
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-snug">

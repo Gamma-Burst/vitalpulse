@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildPersonalizedFwAiBriefing,
+  computeDailyGoalHealthStatus,
   parseSimpleMarkdownBlocks,
   type FwAiContextPayload,
 } from "@/lib/fw-ai-engine";
@@ -82,5 +83,37 @@ describe("FW AI briefing personnalisé & parseur markdown sûr", () => {
     expect(blocks[0].type).toBe("paragraph");
     expect(blocks[1].type).toBe("bullet");
     expect(blocks[1].segments[0]).toEqual({ type: "bold", text: "Dîner" });
+  });
+
+  it("bascule le voyant mascotte au rouge doux si les objectifs du jour ne sont pas encore atteints et au vert sinon", () => {
+    const incomplete = computeDailyGoalHealthStatus({
+      intakeKcal: 0,
+      targetIntakeKcal: 2000,
+      proteinG: 0,
+      targetProteinG: 120,
+      waterMl: 250,
+      targetWaterMl: 2200,
+      rawSteps: 1200,
+      dailyStepGoal: 8000,
+      workoutMinutes: 0,
+    });
+    expect(incomplete.status).toBe("attention");
+    expect(incomplete.metCount).toBe(0);
+    expect(incomplete.pillLabelFr).toBe("Objectifs en cours");
+
+    const onTrack = computeDailyGoalHealthStatus({
+      intakeKcal: 1850,
+      targetIntakeKcal: 2000,
+      proteinG: 112,
+      targetProteinG: 120,
+      waterMl: 1950,
+      targetWaterMl: 2200,
+      rawSteps: 7400,
+      dailyStepGoal: 8000,
+      workoutMinutes: 30,
+    });
+    expect(onTrack.status).toBe("on_track");
+    expect(onTrack.metCount).toBe(4);
+    expect(onTrack.pillLabelFr).toBe("Objectifs au vert");
   });
 });

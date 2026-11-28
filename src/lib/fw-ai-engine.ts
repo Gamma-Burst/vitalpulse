@@ -556,3 +556,71 @@ export function parseSimpleMarkdownBlocks(text: string): SafeMarkdownBlock[] {
   }
   return blocks;
 }
+
+export type MascotGoalStatus = "on_track" | "attention";
+
+export interface DailyGoalHealthInput {
+  intakeKcal: number;
+  targetIntakeKcal: number;
+  proteinG: number;
+  targetProteinG: number;
+  waterMl: number;
+  targetWaterMl: number;
+  rawSteps: number;
+  dailyStepGoal?: number;
+  workoutMinutes: number;
+}
+
+export interface DailyGoalHealthSummary {
+  status: MascotGoalStatus;
+  metCount: number;
+  totalCount: number;
+  pillLabelFr: string;
+  reasonFr: string;
+}
+
+/**
+ * Évalue si les objectifs du jour (énergie, protéines, hydratation, mouvement)
+ * sont globalement au vert ou encore incomplets/à ajuster (signal lumineux mascotte).
+ */
+export function computeDailyGoalHealthStatus(
+  input: DailyGoalHealthInput
+): DailyGoalHealthSummary {
+  const targetKcal = Math.max(1200, Number(input.targetIntakeKcal) || 2000);
+  const targetProt = Math.max(40, Number(input.targetProteinG) || 90);
+  const targetWater = Math.max(1200, Number(input.targetWaterMl) || 2000);
+  const stepGoal = Math.max(2000, Number(input.dailyStepGoal) || 8000);
+
+  const kcalOk =
+    input.intakeKcal >= Math.max(650, targetKcal * 0.55) &&
+    input.intakeKcal <= targetKcal * 1.15;
+  const proteinOk = input.proteinG >= targetProt * 0.75;
+  const waterOk = input.waterMl >= targetWater * 0.75;
+  const movementOk =
+    input.rawSteps >= stepGoal * 0.7 || input.workoutMinutes >= 20;
+
+  const missing: string[] = [];
+  if (!kcalOk) {
+    missing.push(
+      input.intakeKcal > targetKcal * 1.15 ? "apport énergétique" : "repas du jour"
+    );
+  }
+  if (!proteinOk) missing.push("protéines");
+  if (!waterOk) missing.push("hydratation");
+  if (!movementOk) missing.push("mouvement");
+
+  const totalCount = 4;
+  const metCount = totalCount - missing.length;
+  const status: MascotGoalStatus = metCount >= 3 ? "on_track" : "attention";
+
+  return {
+    status,
+    metCount,
+    totalCount,
+    pillLabelFr: status === "on_track" ? "Objectifs au vert" : "Objectifs en cours",
+    reasonFr:
+      status === "on_track"
+        ? `${metCount}/4 repères du jour atteints — voyant FW au vert.`
+        : `${metCount}/4 repères validés — à compléter : ${missing.slice(0, 2).join(" & ")}.`,
+  };
+}
