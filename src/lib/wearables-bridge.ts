@@ -167,11 +167,119 @@ export function supportsAnyBluetooth(): boolean {
 
 export interface BluetoothConnectionResult {
   deviceName: string;
-  transport: "capacitor-ble" | "web-bluetooth";
+  transport: "capacitor-ble" | "web-bluetooth" | "companion-manager";
   hasHeartRateStream: boolean;
   batteryLevel?: number;
   infoMessageFr?: string;
+  ecosystem?: WearableEcosystem;
+  brandLabel?: string;
+  appearanceLabel?: string;
   disconnect: () => void;
+}
+
+export function decodeBase64ToUint8Array(b64?: string | null): Uint8Array | null {
+  if (!b64 || typeof b64 !== "string") return null;
+  const cleaned = b64.trim();
+  if (!cleaned) return null;
+  try {
+    if (typeof atob === "function") {
+      const bin = atob(cleaned);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) {
+        out[i] = bin.charCodeAt(i) & 0xff;
+      }
+      return out;
+    }
+    if (typeof Buffer !== "undefined") {
+      return new Uint8Array(Buffer.from(cleaned, "base64"));
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function supportsAndroidCompanionDeviceManager(): boolean {
+  if (typeof window === "undefined") return false;
+  const cap = (
+    window as unknown as {
+      Capacitor?: {
+        isNativePlatform?: () => boolean;
+        isPluginAvailable?: (name: string) => boolean;
+      };
+    }
+  ).Capacitor;
+  return Boolean(
+    cap?.isNativePlatform?.() && cap?.isPluginAvailable?.("CompanionWatch")
+  );
+}
+
+interface CompanionWatchNativeResult {
+  deviceId?: string;
+  name?: string;
+  rssi?: number;
+  rawAdvertisementBase64?: string;
+  associationId?: number;
+  transport?: string;
+}
+
+export async function associateWatchWithCompanionManager(
+  onBpm: (bpm: number, deviceName: string) => void
+): Promise<BluetoothConnectionResult> {
+  if (!supportsAndroidCompanionDeviceManager()) {
+    throw new Error(
+      "Le sélecteur système Android Companion est disponible dès FolloWeight 1.1.5."
+    );
+  }
+  const { registerPlugin } = await import("@capacitor/core");
+  const CompanionWatch = registerPlugin<{
+    associateWatch: () => Promise<CompanionWatchNativeResult>;
+  }>("CompanionWatch");
+
+  const picked = await CompanionWatch.associateWatch();
+  const rawBytes = decodeBase64ToUint8Array(picked.rawAdvertisementBase64);
+  const sig = parseBleAdvertisementSignature(rawBytes, null);
+  const cleanName = sanitizeBleDeviceName(picked.name);
+  const deviceName =
+    cleanName ??
+    (sig.appearanceLabel && sig.brandLabel
+      ? `${sig.appearanceLabel} ${sig.brandLabel}`
+      : sig.brandLabel
+        ? `Montre / Appareil ${sig.brandLabel}`
+        : sig.appearanceLabel
+          ? sig.appearanceLabel
+          : "Montre associée");
+
+  if (picked.deviceId && supportsNativeCapacitorBluetooth()) {
+    try {
+      const bleConn = await connectNativeBluetoothDeviceById(
+        picked.deviceId,
+        deviceName,
+        onBpm
+      );
+      return {
+        ...bleConn,
+        ecosystem: sig.ecosystem,
+        brandLabel: sig.brandLabel,
+        appearanceLabel: sig.appearanceLabel,
+      };
+    } catch {
+      // Beaucoup de montres (Huawei, Samsung...) s'associent au niveau système sans accepter GATT cardio direct
+    }
+  }
+
+  return {
+    deviceName,
+    transport: "companion-manager",
+    hasHeartRateStream: false,
+    ecosystem: sig.ecosystem,
+    brandLabel: sig.brandLabel,
+    appearanceLabel: sig.appearanceLabel,
+    infoMessageFr: `Montre « ${deviceName} » associée via Android CompanionDeviceManager.${
+      sig.brandLabel ? ` Marque détectée : ${sig.brandLabel}.` : ""
+    } Pour lire la FC en direct ici, activez « Diffusion FC » sur la montre (profil BLE 0x180D), ou synchronisez vos pas via Health Connect / Capture IA ci-dessus.`,
+    disconnect: () => {},
+  };
 }
 
 export interface DiscoveredBleDevice {

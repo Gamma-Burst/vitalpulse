@@ -89,6 +89,7 @@
         tools:targetApi="s" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
 
     <!-- Permissions Google Health Connect (lecture pas, calories actives, FC, distance, poids) -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />

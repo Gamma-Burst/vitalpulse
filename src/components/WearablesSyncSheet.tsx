@@ -21,6 +21,7 @@ import { ImeSafeTextInput } from "@/components/ui/ImeSafeInput";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { WearableEcosystem, WearableSyncState } from "@/types/vitalpulse";
 import {
+  associateWatchWithCompanionManager,
   buildIosShortcutSyncUrlTemplate,
   buildUniversalShortcutSyncUrl,
   connectBluetoothHeartRate,
@@ -32,6 +33,7 @@ import {
   ParsedWearableSnapshot,
   scanNativeBluetoothDevices,
   searchWearableEcosystems,
+  supportsAndroidCompanionDeviceManager,
   supportsAnyBluetooth,
   supportsNativeCapacitorBluetooth,
   supportsNativeHealthConnect,
@@ -69,7 +71,11 @@ export function WearablesSyncSheet({
   const [hcMode, setHcMode] = useState<
     "native" | "needs_app_update" | "unsupported"
   >("unsupported");
+  const [companionMode, setCompanionMode] = useState<
+    "native" | "needs_app_update" | "unsupported"
+  >("unsupported");
   const [busyHc, setBusyHc] = useState(false);
+  const [busyCompanion, setBusyCompanion] = useState(false);
   const bleSupported = bleMode === "native" || bleMode === "web";
   const [brandQuery, setBrandQuery] = useState("");
   const [selectedEco, setSelectedEco] = useState<WearableEcosystem>(
@@ -116,6 +122,14 @@ export function WearablesSyncSheet({
       setHcMode("needs_app_update");
     } else {
       setHcMode("unsupported");
+    }
+
+    if (supportsAndroidCompanionDeviceManager()) {
+      setCompanionMode("native");
+    } else if (caps.isCapacitorNative && caps.isAndroid) {
+      setCompanionMode("needs_app_update");
+    } else {
+      setCompanionMode("unsupported");
     }
 
     if (supportsNativeCapacitorBluetooth()) {
@@ -282,9 +296,14 @@ export function WearablesSyncSheet({
     hasHeartRateStream: boolean;
     batteryLevel?: number;
     infoMessageFr?: string;
+    ecosystem?: WearableEcosystem;
     disconnect: () => void;
   }) {
-    const targetEco = selectedEco === "none" ? "ble_hr" : selectedEco;
+    const targetEco =
+      conn.ecosystem ?? (selectedEco === "none" ? "ble_hr" : selectedEco);
+    if (conn.ecosystem) {
+      setSelectedEco(conn.ecosystem);
+    }
     disconnectRef.current?.();
     disconnectRef.current = conn.disconnect;
     setBleDeviceName(conn.deviceName);
@@ -307,6 +326,37 @@ export function WearablesSyncSheet({
         conn.infoMessageFr ||
           `Appareil « ${conn.deviceName} » connecté en Bluetooth${batteryPart}.`
       );
+    }
+  }
+
+  async function handleAssociateCompanionWatch() {
+    triggerLightHaptic();
+    setErrorMsg(null);
+    setStatusMsg("Ouverture du sélecteur système Android (CompanionDeviceManager)...");
+    setBusyCompanion(true);
+    try {
+      const targetFallbackEco = selectedEco === "none" ? "ble_hr" : selectedEco;
+      const conn = await associateWatchWithCompanionManager((bpm, deviceName) => {
+        setLiveBpm(bpm);
+        setBleDeviceName(deviceName);
+        onApplySync({
+          wearable: {
+            ...wearable,
+            ecosystem: wearable.ecosystem !== "none" ? wearable.ecosystem : targetFallbackEco,
+            deviceName,
+            lastHeartRateBpm: bpm,
+            lastSyncAt: new Date().toISOString(),
+          },
+        });
+      });
+      handleBleConnectionSuccess(conn);
+    } catch (err) {
+      setStatusMsg(null);
+      setErrorMsg(
+        err instanceof Error ? err.message : "Association Android annulée."
+      );
+    } finally {
+      setBusyCompanion(false);
     }
   }
 
@@ -795,14 +845,40 @@ export function WearablesSyncSheet({
               </div>
               {bleSupported ? (
                 <div className="mt-3 space-y-2.5">
+                  {companionMode === "native" && (
+                    <button
+                      type="button"
+                      disabled={busyCompanion}
+                      onClick={() => void handleAssociateCompanionWatch()}
+                      className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
+                    >
+                      <Watch className="h-3.5 w-3.5" />
+                      {busyCompanion
+                        ? "Sélecteur Android ouvert..."
+                        : "Associer ma montre (Sélecteur Android)"}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => void handleConnectBle()}
-                    className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-cyan-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-400"
+                    className={`flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold ${
+                      companionMode === "native"
+                        ? "border border-cyan-400/45 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25"
+                        : "bg-cyan-500 text-slate-950 hover:bg-cyan-400"
+                    }`}
                   >
                     <Bluetooth className="h-3.5 w-3.5" />
-                    {blePickerOpen && bleScanning ? "Recherche en cours..." : "Connecter en Bluetooth"}
+                    {blePickerOpen && bleScanning
+                      ? "Recherche en cours..."
+                      : companionMode === "native"
+                        ? "Scanner en Bluetooth BLE"
+                        : "Connecter en Bluetooth"}
                   </button>
+                  {companionMode === "needs_app_update" && (
+                    <p className="text-[10px] text-slate-400">
+                      Astuce : le sélecteur système officiel Android (CompanionDeviceManager) arrive avec la version <strong>1.1.5</strong>.
+                    </p>
+                  )}
 
                   {blePickerOpen && (() => {
                     const namedDevices = bleDevices.filter((d) => d.hasRealName);

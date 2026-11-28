@@ -3,6 +3,7 @@ import {
   aggregateHealthConnectDistanceKm,
   aggregateHealthConnectSamples,
   buildUniversalShortcutSyncUrl,
+  decodeBase64ToUint8Array,
   formatLastSyncRelativeFr,
   getTodayStartEndIso,
   HEART_RATE_MEASUREMENT_CHAR_UUID,
@@ -15,6 +16,7 @@ import {
   sanitizeBleDeviceName,
   searchWearableEcosystems,
   sortDiscoveredBleDevices,
+  supportsAndroidCompanionDeviceManager,
   supportsAnyBluetooth,
   supportsNativeCapacitorBluetooth,
   supportsNativeHealthConnect,
@@ -302,5 +304,23 @@ describe("Universal Wearables Hub (All Brands)", () => {
       },
     ]);
     expect(ranked[0]?.deviceId).toBe("watch-1");
+  });
+
+  it("detects Android CompanionWatch plugin and decodes base64 advertisement bytes", () => {
+    expect(supportsAndroidCompanionDeviceManager()).toBe(false);
+    (globalThis as Record<string, unknown>).window = {
+      Capacitor: {
+        isNativePlatform: () => true,
+        isPluginAvailable: (name: string) => name === "CompanionWatch",
+      },
+    };
+    expect(supportsAndroidCompanionDeviceManager()).toBe(true);
+
+    const b64 = Buffer.from([0x03, 0x19, 0xc1, 0x00, 0x05, 0xff, 0x7d, 0x02, 0x01, 0x02]).toString("base64");
+    const decoded = decodeBase64ToUint8Array(b64);
+    expect(decoded).not.toBeNull();
+    const sig = parseBleAdvertisementSignature(decoded, null);
+    expect(sig.brandLabel).toBe("Huawei");
+    expect(sig.appearanceLabel).toBe("Montre sport");
   });
 });
