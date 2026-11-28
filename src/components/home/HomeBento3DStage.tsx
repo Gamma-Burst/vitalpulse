@@ -103,21 +103,88 @@ export function Home3DRegistryProvider({
   reducedMotionRef.current = reducedMotion;
 
   const [webglReady, setWebglReady] = useState(true);
-  const [slotListTick, setSlotListTick] = useState(0);
+  const webglReadyRef = useRef(webglReady);
+  webglReadyRef.current = webglReady;
 
-  const registerSlot = useCallback((slot: SlotState) => {
-    slotsRef.current.set(slot.id, slot);
-    setSlotListTick((t) => t + 1);
-    return () => {
-      slotsRef.current.delete(slot.id);
-      const entry = sceneEntriesRef.current.get(slot.id);
-      if (entry) {
-        disposeGroupResources(entry.pivot);
-        sceneEntriesRef.current.delete(slot.id);
-      }
-      setSlotListTick((t) => t + 1);
+  const ensureSlotSceneLoaded = useCallback((slot: SlotState) => {
+    if (!webglReadyRef.current || reducedMotionRef.current) return;
+    if (sceneEntriesRef.current.has(slot.id)) return;
+    const spec = HOME_TILE_3D_MANIFEST[slot.kind];
+    if (!spec) return;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
+    camera.position.set(0, 0.24, 2.58);
+    camera.lookAt(0, 0, 0);
+
+    scene.add(new THREE.HemisphereLight(0xf1f5f9, 0x0f172a, 1.65));
+    const keyLight = new THREE.DirectionalLight(0xfffbeb, 2.4);
+    keyLight.position.set(2.2, 2.8, 3.0);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.PointLight(
+      new THREE.Color(spec.accentHex),
+      2.8,
+      7
+    );
+    rimLight.position.set(-1.6, 0.7, 1.8);
+    scene.add(rimLight);
+
+    const fillLight = new THREE.PointLight(
+      new THREE.Color(spec.secondaryHex),
+      1.5,
+      6
+    );
+    fillLight.position.set(1.5, -0.9, 1.6);
+    scene.add(fillLight);
+
+    const pivot = new THREE.Group();
+    scene.add(pivot);
+
+    const entry: CachedSceneEntry = {
+      scene,
+      camera,
+      pivot,
+      rimLight,
+      rotY: spec.initialRotY,
+      phase: (sceneEntriesRef.current.size * 1.15) % (Math.PI * 2),
+      readyNotified: false,
     };
+    sceneEntriesRef.current.set(slot.id, entry);
+
+    void loadGlbTemplate(spec.modelUrl)
+      .then((template) => {
+        if (slotsRef.current.get(slot.id) !== slot) return;
+        const clone = template.clone(true);
+        clone.scale.setScalar(spec.baseScale);
+        pivot.add(clone);
+        if (!entry.readyNotified) {
+          entry.readyNotified = true;
+          slot.onReady();
+        }
+      })
+      .catch(() => {
+        // Garde le fallback SVG LiveTileIcon intact sans erreur utilisateur
+      });
   }, []);
+
+  const registerSlot = useCallback(
+    (slot: SlotState) => {
+      slotsRef.current.set(slot.id, slot);
+      ensureSlotSceneLoaded(slot);
+      return () => {
+        if (slotsRef.current.get(slot.id) === slot) {
+          slotsRef.current.delete(slot.id);
+        }
+        const entry = sceneEntriesRef.current.get(slot.id);
+        if (entry) {
+          disposeGroupResources(entry.pivot);
+          sceneEntriesRef.current.delete(slot.id);
+        }
+      };
+    },
+    [ensureSlotSceneLoaded]
+  );
 
   const updateSlot = useCallback(
     (
@@ -137,77 +204,6 @@ export function Home3DRegistryProvider({
     },
     []
   );
-
-  // Sync loaded GLB scenes whenever slot registrations change
-  useEffect(() => {
-    if (!webglReady || reducedMotion) return;
-    let cancelled = false;
-
-    for (const [id, slot] of slotsRef.current.entries()) {
-      if (sceneEntriesRef.current.has(id)) continue;
-      const spec = HOME_TILE_3D_MANIFEST[slot.kind];
-      if (!spec) continue;
-
-      const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
-      camera.position.set(0, 0.24, 2.58);
-      camera.lookAt(0, 0, 0);
-
-      scene.add(new THREE.HemisphereLight(0xf1f5f9, 0x0f172a, 1.55));
-      const keyLight = new THREE.DirectionalLight(0xfffbeb, 2.3);
-      keyLight.position.set(2.2, 2.8, 3.0);
-      scene.add(keyLight);
-
-      const rimLight = new THREE.PointLight(
-        new THREE.Color(spec.accentHex),
-        2.6,
-        7
-      );
-      rimLight.position.set(-1.6, 0.7, 1.8);
-      scene.add(rimLight);
-
-      const fillLight = new THREE.PointLight(
-        new THREE.Color(spec.secondaryHex),
-        1.4,
-        6
-      );
-      fillLight.position.set(1.5, -0.9, 1.6);
-      scene.add(fillLight);
-
-      const pivot = new THREE.Group();
-      scene.add(pivot);
-
-      const entry: CachedSceneEntry = {
-        scene,
-        camera,
-        pivot,
-        rimLight,
-        rotY: spec.initialRotY,
-        phase: (sceneEntriesRef.current.size * 1.15) % (Math.PI * 2),
-        readyNotified: false,
-      };
-      sceneEntriesRef.current.set(id, entry);
-
-      void loadGlbTemplate(spec.modelUrl)
-        .then((template) => {
-          if (cancelled || !slotsRef.current.has(id)) return;
-          const clone = template.clone(true);
-          clone.scale.setScalar(spec.baseScale);
-          pivot.add(clone);
-          if (!entry.readyNotified) {
-            entry.readyNotified = true;
-            slotsRef.current.get(id)?.onReady();
-          }
-        })
-        .catch(() => {
-          // Garde le fallback SVG LiveTileIcon intact sans erreur utilisateur
-        });
-    }
-
-    return () => {
-      cancelled = true;
-    };
-  }, [slotListTick, webglReady, reducedMotion]);
 
   // Boucle unique Multi-View WebGL (setViewport + setScissor) sur 1 seul contexte GPU
   useEffect(() => {
@@ -334,14 +330,15 @@ export function Home3DRegistryProvider({
     };
 
     rafId = window.requestAnimationFrame(renderFrame);
+    const entriesMap = sceneEntriesRef.current;
 
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", syncSize);
-      for (const entry of sceneEntriesRef.current.values()) {
+      for (const entry of entriesMap.values()) {
         disposeGroupResources(entry.pivot);
       }
-      sceneEntriesRef.current.clear();
+      entriesMap.clear();
       renderer.dispose();
     };
   }, [reducedMotion]);
