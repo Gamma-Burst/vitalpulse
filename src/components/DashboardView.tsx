@@ -1,7 +1,16 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import gsap from "gsap";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { Home3DRegistryProvider, Tile3DSlot } from "@/components/home/HomeBento3DStage";
+import { HomeMotionTile } from "@/components/home/HomeMotionTile";
+
+const HeroWebGLAurora = dynamic(
+  () => import("@/components/home/HeroWebGLAurora").then((m) => m.HeroWebGLAurora),
+  { ssr: false }
+);
 import {
   AlertTriangle,
   Camera,
@@ -391,6 +400,31 @@ export function DashboardView({
   const [waterSplashTick, setWaterSplashTick] = useState(0);
   const [dayFastingScope, setDayFastingScope] = useState<"today" | "default">("today");
   const [hcRefreshing, setHcRefreshing] = useState(false);
+  const [hoveredTileId, setHoveredTileId] = useState<string | null>(null);
+  const homeRootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const root = homeRootRef.current;
+    if (!root || shouldReduceMotion) return;
+    const targets = root.querySelectorAll("[data-home-reveal]");
+    if (!targets.length) return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        targets,
+        { opacity: 0, y: 14, scale: 0.975 },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.48,
+          stagger: 0.045,
+          ease: "power3.out",
+          clearProps: "transform,opacity",
+        }
+      );
+    }, root);
+    return () => ctx.revert();
+  }, [shouldReduceMotion]);
 
   async function handleRefreshHealthConnect() {
     triggerLightHaptic();
@@ -757,7 +791,11 @@ export function DashboardView({
   });
 
   return (
-    <div className="space-y-4">
+    <Home3DRegistryProvider
+      paused={sheet !== null}
+      reducedMotion={Boolean(shouldReduceMotion)}
+    >
+    <div ref={homeRootRef} className="space-y-4">
       {/* Bannière Mode Démo discrète */}
       {profile.isDemoProfile && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/35 bg-amber-500/10 px-4 py-2.5 text-xs">
@@ -939,9 +977,13 @@ export function DashboardView({
           initial={shouldReduceMotion ? undefined : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2 }}
-          className="vp-card-accent rounded-3xl p-4 sm:p-5 space-y-4"
+          className="vp-card-accent relative overflow-hidden rounded-3xl p-4 sm:p-5 space-y-4"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <HeroWebGLAurora
+            status={dailyGoalHealth.status}
+            reducedMotion={Boolean(shouldReduceMotion)}
+          />
+          <div className="relative z-10 flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
                 Suivi du poids · Priorité
@@ -983,7 +1025,7 @@ export function DashboardView({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <div className="relative z-10 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             <button
               type="button"
               onClick={() => openSheet("energy")}
@@ -1026,9 +1068,13 @@ export function DashboardView({
           initial={shouldReduceMotion ? undefined : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2 }}
-          className="vp-card-accent rounded-3xl p-4 sm:p-5 space-y-4"
+          className="vp-card-accent relative overflow-hidden rounded-3xl p-4 sm:p-5 space-y-4"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <HeroWebGLAurora
+            status={dailyGoalHealth.status}
+            reducedMotion={Boolean(shouldReduceMotion)}
+          />
+          <div className="relative z-10 flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
                 Activité &amp; Mouvement · Priorité
@@ -1056,7 +1102,7 @@ export function DashboardView({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="relative z-10 grid grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={() => (onOpenQuickWeight ? onOpenQuickWeight() : openSheet("weight_ema"))}
@@ -1092,9 +1138,13 @@ export function DashboardView({
         <button
           type="button"
           onClick={() => openSheet("energy")}
-          className="vp-card-accent group w-full rounded-3xl p-4 sm:p-5 text-left transition hover:border-emerald-400/50 active:scale-[0.995]"
+          className="vp-card-accent group relative overflow-hidden w-full rounded-3xl p-4 sm:p-5 text-left transition hover:border-emerald-400/50 active:scale-[0.995]"
         >
-          <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <HeroWebGLAurora
+            status={dailyGoalHealth.status}
+            reducedMotion={Boolean(shouldReduceMotion)}
+          />
+          <div className="relative z-10 flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:justify-between">
             <HeroEnergyOrb
               consumedKcal={todayBalance.intakeKcal}
               targetKcal={todayBalance.targetIntakeKcal}
@@ -1204,6 +1254,7 @@ export function DashboardView({
       <div className="grid grid-cols-4 gap-2">
         <motion.button
           type="button"
+          data-home-reveal="1"
           whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
           transition={SPRING_SNAPPY}
           onClick={() => {
@@ -1211,7 +1262,7 @@ export function DashboardView({
             if (onOpenQuickWeight) onOpenQuickWeight();
             else openSheet("weight_ema");
           }}
-          className="vp-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-emerald-400/35 px-2 py-2.5 text-center hover:border-emerald-400/65"
+          className="vp-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-emerald-400/35 px-2 py-2.5 text-center transition hover:-translate-y-0.5 hover:border-emerald-400/70"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
             <Scale className="h-4 w-4" />
@@ -1221,6 +1272,7 @@ export function DashboardView({
 
         <motion.button
           type="button"
+          data-home-reveal="1"
           whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
           transition={SPRING_SNAPPY}
           onClick={() => {
@@ -1228,7 +1280,7 @@ export function DashboardView({
             if (onOpenPhotoMeal) onOpenPhotoMeal();
             else onNavigateTab("scanner");
           }}
-          className="vp-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center hover:border-slate-400/50"
+          className="vp-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center transition hover:-translate-y-0.5 hover:border-cyan-400/50"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-500/15 text-cyan-300">
             <Camera className="h-4 w-4" />
@@ -1238,10 +1290,11 @@ export function DashboardView({
 
         <motion.button
           type="button"
+          data-home-reveal="1"
           whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
           transition={SPRING_SNAPPY}
           onClick={() => openSheet("hydration")}
-          className="vp-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center hover:border-slate-400/50"
+          className="vp-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center transition hover:-translate-y-0.5 hover:border-sky-400/50"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-500/15 text-sky-300">
             <Droplets className="h-4 w-4" />
@@ -1254,13 +1307,14 @@ export function DashboardView({
 
         <motion.button
           type="button"
+          data-home-reveal="1"
           whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
           transition={SPRING_SNAPPY}
           onClick={() => {
             triggerLightHaptic();
             onNavigateTab("activity");
           }}
-          className="vp-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center hover:border-slate-400/50"
+          className="vp-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center transition hover:-translate-y-0.5 hover:border-amber-400/50"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-500/15 text-amber-300">
             <Play className="h-4 w-4 fill-current" />
@@ -1471,7 +1525,12 @@ export function DashboardView({
             : todayBalance.stepDistanceKm;
 
           return (
-            <div className="vp-card col-span-2 lg:col-span-3 flex flex-col gap-3 rounded-3xl p-4 border-emerald-400/35 hover:border-emerald-400/60 transition">
+            <HomeMotionTile
+              as="div"
+              spotlightColor="rgba(16, 185, 129, 0.16)"
+              reducedMotion={Boolean(shouldReduceMotion)}
+              className="vp-card col-span-2 lg:col-span-3 flex flex-col gap-3 rounded-3xl p-4 border-emerald-400/35 hover:border-emerald-400/60 transition"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
@@ -1559,14 +1618,21 @@ export function DashboardView({
                   <p className="text-[10px] text-slate-400">Dernier relevé</p>
                 </div>
               </button>
-            </div>
+            </HomeMotionTile>
           );
         })()}
 
         {standardTiles.includes("fasting") && (
-          <button
-            type="button"
+          <HomeMotionTile
+            as="button"
             onClick={() => openSheet("fasting")}
+            spotlightColor={
+              fastingLive?.mode === "eating_window"
+                ? "rgba(16, 185, 129, 0.18)"
+                : "rgba(251, 191, 36, 0.18)"
+            }
+            reducedMotion={Boolean(shouldReduceMotion)}
+            onHoverChange={(h) => setHoveredTileId(h ? "fasting" : null)}
             className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left ${
               oddTrailingTileId === "fasting" ? "col-span-2 lg:col-span-1" : ""
             } ${
@@ -1576,10 +1642,19 @@ export function DashboardView({
             }`}
           >
             <div className="flex w-full items-start justify-between gap-2">
-              <LiveTileIcon
+              <Tile3DSlot
                 kind="fasting"
+                size={50}
                 ratio={fastingLive?.progress ?? 0.25}
-                active={fastingLive?.mode === "fasting" || fastingLive?.mode === "eating_window"}
+                hovered={hoveredTileId === "fasting"}
+                active={fastingLive?.mode === "eating_window"}
+                fallback={
+                  <LiveTileIcon
+                    kind="fasting"
+                    ratio={fastingLive?.progress ?? 0.25}
+                    active={fastingLive?.mode === "fasting" || fastingLive?.mode === "eating_window"}
+                  />
+                }
               />
               <span
                 className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
@@ -1603,12 +1678,17 @@ export function DashboardView({
                     : "Prêt"}
               </p>
             </div>
-          </button>
+          </HomeMotionTile>
         )}
 
         {standardTiles.includes("hydration") && (
-          <div
-            className={`vp-card relative overflow-hidden flex flex-col justify-between gap-2 rounded-3xl p-4 ${
+          <HomeMotionTile
+            as="div"
+            spotlightColor="rgba(56, 189, 248, 0.20)"
+            pulseKey={waterSplashTick}
+            reducedMotion={Boolean(shouldReduceMotion)}
+            onHoverChange={(h) => setHoveredTileId(h ? "hydration" : null)}
+            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 ${
               oddTrailingTileId === "hydration" ? "col-span-2 lg:col-span-1" : ""
             }`}
           >
@@ -1619,10 +1699,19 @@ export function DashboardView({
               className="flex flex-col items-start gap-2 text-left"
             >
               <div className="flex w-full items-start justify-between gap-2">
-                <LiveTileIcon
+                <Tile3DSlot
                   kind="hydration"
+                  size={50}
                   ratio={clampRingProgress(todayBalance.waterMl, anthro.targets.waterMl)}
-                  splashTrigger={waterSplashTick}
+                  hovered={hoveredTileId === "hydration"}
+                  pulseTick={waterSplashTick}
+                  fallback={
+                    <LiveTileIcon
+                      kind="hydration"
+                      ratio={clampRingProgress(todayBalance.waterMl, anthro.targets.waterMl)}
+                      splashTrigger={waterSplashTick}
+                    />
+                  }
                 />
                 <span className="text-[11px] font-bold text-sky-300 tabular-nums">
                   {Math.round(
@@ -1651,21 +1740,32 @@ export function DashboardView({
             >
               +250 mL
             </motion.button>
-          </div>
+          </HomeMotionTile>
         )}
 
         {standardTiles.includes("steps_watch") && (
-          <button
-            type="button"
+          <HomeMotionTile
+            as="button"
             onClick={() => openSheet("steps_watch")}
+            spotlightColor="rgba(52, 211, 153, 0.18)"
+            reducedMotion={Boolean(shouldReduceMotion)}
+            onHoverChange={(h) => setHoveredTileId(h ? "steps" : null)}
             className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-emerald-400/45 ${
               oddTrailingTileId === "steps_watch" ? "col-span-2 lg:col-span-1" : ""
             }`}
           >
             <div className="flex w-full items-start justify-between gap-2">
-              <LiveTileIcon
-                kind="steps_watch"
+              <Tile3DSlot
+                kind="steps"
+                size={50}
                 ratio={clampRingProgress(todayBalance.rawSteps, profile.dailyStepGoal)}
+                hovered={hoveredTileId === "steps"}
+                fallback={
+                  <LiveTileIcon
+                    kind="steps_watch"
+                    ratio={clampRingProgress(todayBalance.rawSteps, profile.dailyStepGoal)}
+                  />
+                }
               />
               {wearable?.lastHeartRateBpm ? (
                 <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-300 tabular-nums">
@@ -1681,19 +1781,27 @@ export function DashboardView({
                 <AnimatedNumber value={todayBalance.rawSteps} />
               </p>
             </div>
-          </button>
+          </HomeMotionTile>
         )}
 
         {standardTiles.includes("weight_ema") && (
-          <button
-            type="button"
+          <HomeMotionTile
+            as="button"
             onClick={() => openSheet("weight_ema")}
+            spotlightColor="rgba(34, 211, 238, 0.18)"
+            reducedMotion={Boolean(shouldReduceMotion)}
+            onHoverChange={(h) => setHoveredTileId(h ? "weight" : null)}
             className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-cyan-400/45 ${
               oddTrailingTileId === "weight_ema" ? "col-span-2 lg:col-span-1" : ""
             }`}
           >
             <div className="flex w-full items-start justify-between gap-2">
-              <LiveTileIcon kind="weight_ema" />
+              <Tile3DSlot
+                kind="weight"
+                size={50}
+                hovered={hoveredTileId === "weight"}
+                fallback={<LiveTileIcon kind="weight_ema" />}
+              />
               <span className="text-[11px] font-bold text-cyan-300 tabular-nums">
                 Cible {formatDecimalFr(profile.targetWeightKg)}
               </span>
@@ -1704,19 +1812,27 @@ export function DashboardView({
                 {formatDecimalFr(profile.weightKg)} kg
               </p>
             </div>
-          </button>
+          </HomeMotionTile>
         )}
 
         {standardTiles.includes("barcode_meals") && (
-          <button
-            type="button"
+          <HomeMotionTile
+            as="button"
             onClick={() => openSheet("barcode_meals")}
+            spotlightColor="rgba(245, 158, 11, 0.18)"
+            reducedMotion={Boolean(shouldReduceMotion)}
+            onHoverChange={(h) => setHoveredTileId(h ? "meals" : null)}
             className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-amber-400/45 ${
               oddTrailingTileId === "barcode_meals" ? "col-span-2 lg:col-span-1" : ""
             }`}
           >
             <div className="flex w-full items-start justify-between gap-2">
-              <LiveTileIcon kind="barcode_meals" />
+              <Tile3DSlot
+                kind="meals"
+                size={50}
+                hovered={hoveredTileId === "meals"}
+                fallback={<LiveTileIcon kind="barcode_meals" />}
+              />
               <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[10px] font-bold text-slate-300 tabular-nums">
                 {mealsWithPhotos.length} photos
               </span>
@@ -1727,19 +1843,27 @@ export function DashboardView({
                 {todayBalance.mealsCount} repas
               </p>
             </div>
-          </button>
+          </HomeMotionTile>
         )}
 
         {standardTiles.includes("body_blood") && (
-          <button
-            type="button"
+          <HomeMotionTile
+            as="button"
             onClick={() => openSheet("body_blood")}
+            spotlightColor="rgba(251, 113, 133, 0.18)"
+            reducedMotion={Boolean(shouldReduceMotion)}
+            onHoverChange={(h) => setHoveredTileId(h ? "body" : null)}
             className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-rose-400/45 ${
               oddTrailingTileId === "body_blood" ? "col-span-2 lg:col-span-1" : ""
             }`}
           >
             <div className="flex w-full items-start justify-between gap-2">
-              <LiveTileIcon kind="body_blood" />
+              <Tile3DSlot
+                kind="body"
+                size={50}
+                hovered={hoveredTileId === "body"}
+                fallback={<LiveTileIcon kind="body_blood" />}
+              />
               <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-300 tabular-nums">
                 {latestBloodPanel ? `${latestBloodPanel.analysis.overallScore}/100` : `${photosCount} photos`}
               </span>
@@ -1754,13 +1878,15 @@ export function DashboardView({
                   : `IMC ${anthro.bmi}`}
               </p>
             </div>
-          </button>
+          </HomeMotionTile>
         )}
 
         {standardTiles.includes("micronutrients") && (
-          <button
-            type="button"
+          <HomeMotionTile
+            as="button"
             onClick={() => openSheet("micronutrients")}
+            spotlightColor="rgba(167, 139, 250, 0.18)"
+            reducedMotion={Boolean(shouldReduceMotion)}
             className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-violet-400/45 ${
               oddTrailingTileId === "micronutrients" ? "col-span-2 lg:col-span-1" : ""
             }`}
@@ -1795,13 +1921,15 @@ export function DashboardView({
                 {Math.round(todayBalance.macros.fiberG)} / {anthro.targets.fiberG} g
               </p>
             </div>
-          </button>
+          </HomeMotionTile>
         )}
 
         {standardTiles.includes("weekly_bank") && (
-          <button
-            type="button"
+          <HomeMotionTile
+            as="button"
             onClick={() => openSheet("weekly_bank")}
+            spotlightColor="rgba(52, 211, 153, 0.18)"
+            reducedMotion={Boolean(shouldReduceMotion)}
             className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-emerald-400/45 ${
               oddTrailingTileId === "weekly_bank" ? "col-span-2 lg:col-span-1" : ""
             }`}
@@ -1817,13 +1945,15 @@ export function DashboardView({
                 {weeklyBank.pleasureMarginKcal} kcal
               </p>
             </div>
-          </button>
+          </HomeMotionTile>
         )}
 
         {standardTiles.includes("mindset_coach") && (
-          <button
-            type="button"
+          <HomeMotionTile
+            as="button"
             onClick={() => openSheet("mindset_coach")}
+            spotlightColor="rgba(251, 191, 36, 0.18)"
+            reducedMotion={Boolean(shouldReduceMotion)}
             className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-amber-400/45 ${
               oddTrailingTileId === "mindset_coach" ? "col-span-2 lg:col-span-1" : ""
             }`}
@@ -1840,7 +1970,7 @@ export function DashboardView({
                 {todayLesson.titleFr}
               </p>
             </div>
-          </button>
+          </HomeMotionTile>
         )}
       </motion.div>
 
@@ -3626,5 +3756,6 @@ export function DashboardView({
         })()}
       </DetailSheet>
     </div>
+    </Home3DRegistryProvider>
   );
 }

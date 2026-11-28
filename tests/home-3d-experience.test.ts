@@ -1,0 +1,51 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  computeTileTiltAngles,
+  HOME_TILE_3D_MANIFEST,
+  resolveHeroAuroraPalette,
+} from "@/lib/home-3d-manifest";
+
+describe("Home 3D Tripo GLBs, GSAP Tilt & WebGL Aurora Helpers", () => {
+  it("contient les 6 modèles 3D GLB optimisés (< 600 Ko) dans public/models/home/", () => {
+    const entries = Object.values(HOME_TILE_3D_MANIFEST);
+    expect(entries).toHaveLength(6);
+
+    for (const spec of entries) {
+      const absPath = path.join(
+        process.cwd(),
+        "public",
+        spec.modelUrl.replace(/^\//, "")
+      );
+      expect(fs.existsSync(absPath)).toBe(true);
+      const stat = fs.statSync(absPath);
+      expect(stat.size).toBeGreaterThan(10_000);
+      expect(stat.size).toBeLessThan(600_000);
+    }
+  });
+
+  it("calcule des angles d'inclinaison magnétique GSAP bornés et symétriques", () => {
+    const center = computeTileTiltAngles(0, 0);
+    expect(center.rotateX).toBeCloseTo(0, 5);
+    expect(center.rotateY).toBeCloseTo(0, 5);
+    expect(center.spotXPct).toBe(50);
+    expect(center.spotYPct).toBe(50);
+
+    const extreme = computeTileTiltAngles(5, -5, 4.5);
+    expect(extreme.rotateX).toBe(4.5);
+    expect(extreme.rotateY).toBe(4.5);
+    expect(extreme.spotXPct).toBe(100);
+    expect(extreme.spotYPct).toBe(0);
+  });
+
+  it("retourne une palette WebGL distincte pour on_track vs behind et mode clair vs sombre", () => {
+    const okDark = resolveHeroAuroraPalette("on_track", false);
+    const behindDark = resolveHeroAuroraPalette("behind", false);
+    const okLight = resolveHeroAuroraPalette("on_track", true);
+
+    expect(okDark.colorA[1]).toBeGreaterThan(okDark.colorA[0]); // dominant émeraude
+    expect(behindDark.colorA[0]).toBeGreaterThan(behindDark.colorA[1]); // dominant rouge/corail doux
+    expect(okLight.intensity).toBeLessThan(okDark.intensity);
+  });
+});

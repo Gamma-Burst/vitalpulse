@@ -1,0 +1,50 @@
+[
+  {
+    "tileId": "fasting",
+    "trisBefore": 4876206,
+    "trisAfter": 7000,
+    "glbBytes": 322444,
+    "outGlb": "d:\\node animaze\\node_app\\vitalpulse\\public\\models\\home\\tile-fasting.glb",
+    "qaPng": "d:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\home-tiles\\tile-fasting.png"
+  },
+  {
+    "tileId": "hydration",
+    "trisBefore": 4793824,
+    "trisAfter": 7000,
+    "glbBytes": 309048,
+    "outGlb": "d:\\node animaze\\node_app\\vitalpulse\\public\\models\\home\\tile-hydration.glb",
+    "qaPng": "d:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\home-tiles\\tile-hydration.png"
+  },
+  {
+    "tileId": "steps",
+    "trisBefore": 4919008,
+    "trisAfter": 7000,
+    "glbBytes": 344988,
+    "outGlb": "d:\\node animaze\\node_app\\vitalpulse\\public\\models\\home\\tile-steps.glb",
+    "qaPng": "d:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\home-tiles\\tile-steps.png"
+  },
+  {
+    "tileId": "weight",
+    "trisBefore": 4946736,
+    "trisAfter": 7000,
+    "glbBytes": 346092,
+    "outGlb": "d:\\node animaze\\node_app\\vitalpulse\\public\\models\\home\\tile-weight.glb",
+    "qaPng": "d:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\home-tiles\\tile-weight.png"
+  },
+  {
+    "tileId": "meals",
+    "trisBefore": 4992542,
+    "trisAfter": 7000,
+    "glbBytes": 336844,
+    "outGlb": "d:\\node animaze\\node_app\\vitalpulse\\public\\models\\home\\tile-meals.glb",
+    "qaPng": "d:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\home-tiles\\tile-meals.png"
+  },
+  {
+    "tileId": "body",
+    "trisBefore": 4728532,
+    "trisAfter": 7000,
+    "glbBytes": 326848,
+    "outGlb": "d:\\node animaze\\node_app\\vitalpulse\\public\\models\\home\\tile-body.glb",
+    "qaPng": "d:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\home-tiles\\tile-body.png"
+  }
+]
