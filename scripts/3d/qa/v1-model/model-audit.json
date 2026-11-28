@@ -1,0 +1,70 @@
+{
+  "blenderVersion": "5.2.2 LTS",
+  "sourceBlend": "",
+  "frame": 1,
+  "meshes": [
+    {
+      "name": "tripo_node_991724d8-3ed3-450d-9d47-91558ae6eb5e",
+      "vertices": 15905,
+      "polygons": 27030,
+      "triangles": 27030,
+      "uvLayers": [
+        "UVMap"
+      ],
+      "shapeKeys": [],
+      "armatures": [],
+      "nonManifoldEdges": 4604
+    }
+  ],
+  "rigs": [],
+  "actions": [],
+  "usedImages": [
+    {
+      "name": "Color_991724d8-3ed3-450d-9d47-91558ae6eb5e",
+      "size": [
+        4096,
+        4096
+      ],
+      "colorSpace": "sRGB",
+      "source": "FILE",
+      "materials": [
+        "tripo_material_991724d8-3ed3-450d-9d47-91558ae6eb5e"
+      ]
+    },
+    {
+      "name": "ORM_991724d8-3ed3-450d-9d47-91558ae6eb5e",
+      "size": [
+        4096,
+        4096
+      ],
+      "colorSpace": "Non-Color",
+      "source": "FILE",
+      "materials": [
+        "tripo_material_991724d8-3ed3-450d-9d47-91558ae6eb5e"
+      ]
+    },
+    {
+      "name": "NormalGL_991724d8-3ed3-450d-9d47-91558ae6eb5e",
+      "size": [
+        4096,
+        4096
+      ],
+      "colorSpace": "Non-Color",
+      "source": "FILE",
+      "materials": [
+        "tripo_material_991724d8-3ed3-450d-9d47-91558ae6eb5e"
+      ]
+    }
+  ],
+  "rasterMapsAtLeast4k": true,
+  "visualReviewRequired": true,
+  "notes": [
+    "Non-manifold edges and unweighted vertices are diagnostics, not automatic artistic rejection. No source blend is saved."
+  ],
+  "viewFiles": [
+    "D:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\v1-model\\front.png",
+    "D:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\v1-model\\three-quarter.png",
+    "D:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\v1-model\\side.png",
+    "D:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\v1-model\\back.png"
+  ]
+}

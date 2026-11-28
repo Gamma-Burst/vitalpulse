@@ -78,6 +78,7 @@ import { ProfileChallengesView } from "@/components/ProfileChallengesView";
 import { MedicalHubView } from "@/components/MedicalHubView";
 import { FastingView } from "@/components/FastingView";
 import { computeDailyGoalHealthStatus } from "@/lib/fw-ai-engine";
+import { toggleMedicationTakenOnDate } from "@/lib/medication-reminders-engine";
 import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { BarcodeScannerModal } from "@/components/BarcodeScannerModal";
 import { WearablesSyncSheet } from "@/components/WearablesSyncSheet";
@@ -711,6 +712,7 @@ export default function VitalPulseApp() {
       fasting: state.fasting,
       profile: state.profile,
       challenges: state.challenges,
+      medications: state.medications ?? [],
       goalEvaluations: goalReconciliation?.evaluationsById,
       todayKey,
     });
@@ -915,6 +917,44 @@ export default function VitalPulseApp() {
             }
           : c
       ),
+    }));
+  }
+
+  function handleSaveMedication(med: import("@/types/vitalpulse").MedicationReminder) {
+    commitState((prev) => {
+      const current = prev.medications ?? [];
+      const exists = current.some((m) => m.id === med.id);
+      return {
+        ...prev,
+        medications: exists
+          ? current.map((m) => (m.id === med.id ? med : m))
+          : [med, ...current].slice(0, 30),
+      };
+    });
+  }
+
+  function handleToggleMedicationToday(medId: string) {
+    commitState((prev) => ({
+      ...prev,
+      medications: (prev.medications ?? []).map((m) =>
+        m.id === medId ? toggleMedicationTakenOnDate(m, todayKey) : m
+      ),
+    }));
+  }
+
+  function handleToggleMedicationActive(medId: string) {
+    commitState((prev) => ({
+      ...prev,
+      medications: (prev.medications ?? []).map((m) =>
+        m.id === medId ? { ...m, active: !m.active } : m
+      ),
+    }));
+  }
+
+  function handleDeleteMedication(medId: string) {
+    commitState((prev) => ({
+      ...prev,
+      medications: (prev.medications ?? []).filter((m) => m.id !== medId),
     }));
   }
 
@@ -1635,6 +1675,8 @@ export default function VitalPulseApp() {
                 goalEvaluations={goalReconciliation?.evaluationsById}
                 onOpenGoalsModal={() => setGoalsModalOpen(true)}
                 onToggleChallengeToday={toggleChallengeToday}
+                medications={state.medications ?? []}
+                onToggleMedicationToday={handleToggleMedicationToday}
                 onSaveMeal={(meal: MealEntry) =>
                   commitState((prev) => ({ ...prev, meals: [meal, ...prev.meals] }))
                 }
@@ -1808,6 +1850,11 @@ export default function VitalPulseApp() {
                   setActiveTab("dashboard");
                   notifySavedAndScrollHome(msg);
                 }}
+                medications={state.medications ?? []}
+                onSaveMedication={handleSaveMedication}
+                onToggleMedicationToday={handleToggleMedicationToday}
+                onToggleMedicationActive={handleToggleMedicationActive}
+                onDeleteMedication={handleDeleteMedication}
                 onAddChallenge={(c: CustomChallenge) =>
                   commitState((prev) => ({ ...prev, challenges: [c, ...prev.challenges] }))
                 }

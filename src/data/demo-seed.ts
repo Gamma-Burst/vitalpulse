@@ -742,5 +742,6 @@ export function buildDemoSeedState(): VitalPulseState {
       fwAiMessagesUsedToday: 0,
       visionScansUsedToday: 0,
     },
+    medications: [],
   };
 }

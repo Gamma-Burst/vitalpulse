@@ -15,6 +15,7 @@ import {
   Image as ImageIcon,
   PauseCircle,
   PenLine,
+  Pill,
   Play,
   Plus,
   RefreshCw,
@@ -39,6 +40,7 @@ import {
   FastingProtocolId,
   MealEntry,
   MealType,
+  MedicationReminder,
   ScaleDecoderInsight,
   SpecialMode,
   UserProfile,
@@ -83,6 +85,10 @@ import { analyzeMealDeterministically } from "@/data/ciqual-reference";
 import { getTodayMindsetLesson } from "@/data/mindset-lessons";
 import { triggerLightHaptic } from "@/lib/native-bridge";
 import { computeDailyGoalHealthStatus } from "@/lib/fw-ai-engine";
+import {
+  computeDailyMedicationSummary,
+  isMedicationTakenOnDate,
+} from "@/lib/medication-reminders-engine";
 import {
   formatLastSyncRelativeFr,
   isHealthConnectWearableLinked,
@@ -206,6 +212,8 @@ export interface DashboardViewProps {
   goalEvaluations?: Record<string, GoalEvaluationSnapshot>;
   onOpenGoalsModal?: () => void;
   onToggleChallengeToday?: (id: string) => void;
+  medications?: MedicationReminder[];
+  onToggleMedicationToday?: (medId: string) => void;
   onSaveMeal?: (meal: MealEntry) => void;
   todayMeals?: MealEntry[];
   onDeleteMeal?: (mealId: string) => void;
@@ -341,6 +349,8 @@ export function DashboardView({
   goalEvaluations = {},
   onOpenGoalsModal,
   onToggleChallengeToday,
+  medications = [],
+  onToggleMedicationToday,
   onSaveMeal,
   todayMeals = [],
   onDeleteMeal,
@@ -1350,6 +1360,74 @@ export function DashboardView({
               {activeGoals.length > 0 ? "Détails →" : "+ Ajouter"}
             </span>
           </button>
+        );
+      })()}
+
+      {/* #4b PILULIER DU JOUR COMPACT (uniquement si traitements/compléments dus aujourd'hui) */}
+      {(() => {
+        const medSummary = computeDailyMedicationSummary(
+          medications,
+          todayBalance.dateKey
+        );
+        if (medSummary.dueItems.length === 0) return null;
+
+        return (
+          <div className="vp-card w-full flex flex-col gap-2 rounded-2xl border-cyan-500/25 px-3.5 py-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <Pill className="h-4 w-4 shrink-0 text-cyan-300" />
+                <span className="font-extrabold text-white shrink-0">
+                  Pilulier du jour
+                </span>
+                <span
+                  className={`rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums shrink-0 ${
+                    medSummary.allDoneToday
+                      ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
+                      : "border-cyan-400/35 bg-cyan-500/15 text-cyan-200"
+                  }`}
+                >
+                  {medSummary.takenTodayCount}/{medSummary.dueTodayCount} prises
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerLightHaptic();
+                  onNavigateTab("profile");
+                }}
+                className="shrink-0 font-bold text-cyan-300 hover:text-cyan-200"
+              >
+                Gérer →
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {medSummary.dueItems.slice(0, 6).map((med) => {
+                const taken = isMedicationTakenOnDate(med, todayBalance.dateKey);
+                return (
+                  <button
+                    key={med.id}
+                    type="button"
+                    onClick={() => {
+                      triggerLightHaptic();
+                      onToggleMedicationToday?.(med.id);
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                      taken
+                        ? "border-emerald-400/45 bg-emerald-500/20 text-emerald-200"
+                        : "border-slate-600/60 bg-slate-900/70 text-slate-200 hover:border-cyan-400/50"
+                    }`}
+                  >
+                    <Check className={`h-3 w-3 ${taken ? "opacity-100" : "opacity-45"}`} />
+                    <span className="truncate max-w-[145px]">{med.name}</span>
+                    <span className="text-[10px] opacity-75 tabular-nums">
+                      {med.reminderTime}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         );
       })()}
 

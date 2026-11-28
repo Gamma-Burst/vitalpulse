@@ -22,12 +22,14 @@ import {
   ChallengeMetric,
   CustomChallenge,
   DailyEnergyBalance,
+  MedicationReminder,
   PrimaryGoal,
   Sex,
   SpecialMode,
   SportDisciplineId,
   UserProfile,
 } from "@/types/vitalpulse";
+import { MedicationRemindersCard } from "@/components/MedicationRemindersCard";
 import {
   SPORT_DISCIPLINE_GROUPS,
   SPORT_DISCIPLINES_CATALOG,
@@ -71,6 +73,11 @@ interface ProfileChallengesViewProps {
   onResetDemo: () => void;
   onReopenOnboarding?: () => void;
   onSavedReturnHome?: (messageFr: string) => void;
+  medications?: MedicationReminder[];
+  onSaveMedication?: (med: MedicationReminder) => void;
+  onToggleMedicationToday?: (medId: string) => void;
+  onToggleMedicationActive?: (medId: string) => void;
+  onDeleteMedication?: (medId: string) => void;
   theme?: "dark" | "light";
   onChangeTheme?: (next: "dark" | "light") => void;
   onOpenThemeColor?: () => void;
@@ -92,6 +99,11 @@ export function ProfileChallengesView({
   onResetDemo,
   onReopenOnboarding,
   onSavedReturnHome,
+  medications = [],
+  onSaveMedication,
+  onToggleMedicationToday,
+  onToggleMedicationActive,
+  onDeleteMedication,
   theme = "dark",
   onChangeTheme,
   onOpenThemeColor,
@@ -1165,6 +1177,19 @@ export function ProfileChallengesView({
         </div>
       </form>
       </DetailSheet>
+
+      {/* Pilulier & Rappels 100% local */}
+      {onSaveMedication && onToggleMedicationToday && onToggleMedicationActive && onDeleteMedication && (
+        <MedicationRemindersCard
+          medications={medications}
+          todayDateKey={todayBalance.dateKey}
+          onSaveMedication={onSaveMedication}
+          onToggleMedicationToday={onToggleMedicationToday}
+          onToggleMedicationActive={onToggleMedicationActive}
+          onDeleteMedication={onDeleteMedication}
+          onEnablePush={() => void handleEnablePush()}
+        />
+      )}
 
       {/* Notifications Push & Challenges Personnalisés */}
       <div className="vp-card p-4 sm:p-6 space-y-5">

@@ -11,6 +11,7 @@ import {
   FridgeScanSession,
   FwAiMessage,
   MealEntry,
+  MedicationReminder,
   PrimaryGoal,
   SpecialMode,
   SportDisciplineId,
@@ -22,6 +23,7 @@ import {
   WorkoutSession,
 } from "@/types/vitalpulse";
 import { buildDemoSeedState, DEMO_BODY_PHOTOS } from "@/data/demo-seed";
+import { sanitizeMedicationList } from "@/lib/medication-reminders-engine";
 import { SPORT_DISCIPLINES_CATALOG } from "@/data/exercises-compendium";
 import { createDefaultSubscriptionState, normalizeSubscriptionForToday } from "@/lib/billing-bridge";
 import { getProtocolSpec } from "@/lib/fasting-engine";
@@ -221,6 +223,7 @@ export interface VitalPulseState {
   completedMindsetDates: string[];
   fwAiMessages: FwAiMessage[];
   subscription: SubscriptionState;
+  medications?: MedicationReminder[];
   pushEndpoint?: string;
 }
 
@@ -486,6 +489,7 @@ export function migrateVitalPulseState(raw: Partial<VitalPulseState>): VitalPuls
     subscription: raw.subscription
       ? normalizeSubscriptionForToday(raw.subscription, todayKey)
       : createDefaultSubscriptionState(todayKey),
+    medications: sanitizeMedicationList(raw.medications),
     pushEndpoint: raw.pushEndpoint,
   };
 }
@@ -724,6 +728,7 @@ export function buildFreshUserState(
         createdAt: new Date().toISOString(),
       },
     ],
+    medications: [],
     difficultDayDates: [],
   };
 }

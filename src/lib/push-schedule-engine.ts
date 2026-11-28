@@ -1,6 +1,7 @@
 import type {
   CustomChallenge,
   FastingConfig,
+  MedicationReminder,
   UserProfile,
 } from "@/types/vitalpulse";
 import {
@@ -9,6 +10,11 @@ import {
   getDefaultEatingStartHm,
   getProtocolSpec,
 } from "@/lib/fasting-engine";
+import {
+  buildPrivacySafeMedicationPushTitle,
+  isMedicationDueOnDate,
+  isMedicationTakenOnDate,
+} from "@/lib/medication-reminders-engine";
 
 export interface PushScheduledReminderSpec {
   id: string;
@@ -208,11 +214,20 @@ export function buildPushScheduleSpecFromState(input: {
   fasting: FastingConfig;
   profile: Pick<UserProfile, "quietHours">;
   challenges: CustomChallenge[];
+  medications?: MedicationReminder[];
   goalEvaluations?: Record<string, { reachedToday: boolean }>;
   todayKey: string;
   nowMs?: number;
 }): PushScheduleSpec {
-  const { fasting, profile, challenges, goalEvaluations, todayKey, nowMs = Date.now() } = input;
+  const {
+    fasting,
+    profile,
+    challenges,
+    medications = [],
+    goalEvaluations,
+    todayKey,
+    nowMs = Date.now(),
+  } = input;
   const spec = getProtocolSpec(fasting.protocolId);
   const fastHours =
     fasting.protocolId === "none"
@@ -246,14 +261,14 @@ export function buildPushScheduleSpecFromState(input: {
     }
   }
 
-  const reminders: PushScheduledReminderSpec[] = challenges
+  const challengeReminders: PushScheduledReminderSpec[] = challenges
     .filter(
       (ch) =>
         ch.active &&
         ch.celebrateNotifications !== false &&
         parseHmToMinutes(ch.reminderTime) !== null
     )
-    .slice(0, 35)
+    .slice(0, 30)
     .map((ch) => ({
       id: ch.id,
       title: ch.title,
@@ -265,6 +280,31 @@ export function buildPushScheduleSpecFromState(input: {
           (Array.isArray(ch.completedDates) && ch.completedDates.includes(todayKey))
       ),
     }));
+
+  const medicationReminders: PushScheduledReminderSpec[] = (
+    Array.isArray(medications) ? medications : []
+  )
+    .filter(
+      (med) =>
+        med.active &&
+        med.reminderEnabled !== false &&
+        isMedicationDueOnDate(med, todayKey) &&
+        parseHmToMinutes(med.reminderTime) !== null
+    )
+    .slice(0, 15)
+    .map((med) => ({
+      id: `med-${med.id}`,
+      title: buildPrivacySafeMedicationPushTitle(med),
+      targetValue: 1,
+      unit: "prise",
+      reminderTime: med.reminderTime.trim(),
+      completedToday: isMedicationTakenOnDate(med, todayKey),
+    }));
+
+  const reminders: PushScheduledReminderSpec[] = [
+    ...challengeReminders,
+    ...medicationReminders,
+  ].slice(0, 40);
 
   return {
     fasting: {
@@ -396,10 +436,13 @@ export function evaluateDueScheduledNotifications(params: {
       const remHm = formatMinutesAsHm(remMin);
       const remKey = `rem:${rem.id}:${remCheck.eventDateKey}:${remHm}`;
       if (remCheck.matched && !firedSet.has(remKey)) {
+        const isMedReminder = rem.id.startsWith("med-");
         due.push({
           key: remKey,
-          title: `🎯 Rappel objectif · ${rem.title}`,
-          body: `Cap du jour : ${rem.targetValue} ${rem.unit}. Ouvrez FolloWeight pour enregistrer votre progression !`.trim(),
+          title: isMedReminder ? `💊 ${rem.title}` : `🎯 Rappel objectif · ${rem.title}`,
+          body: isMedReminder
+            ? "Ouvrez FolloWeight pour valider votre prise du jour (aide-mémoire 100 % local)."
+            : `Cap du jour : ${rem.targetValue} ${rem.unit}. Ouvrez FolloWeight pour enregistrer votre progression !`.trim(),
           tag: `fw-rem-${rem.id}-${remCheck.eventDateKey}`,
           url: "/",
         });

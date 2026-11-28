@@ -721,3 +721,28 @@ export type CoachPropType =
 
 export type CameraViewPreset = "three_quarter" | "side_profile" | "front" | "floor_low";
 
+export type MedicationCategory = "medication" | "supplement";
+
+export type MedicationSlot = "fasting" | "morning" | "noon" | "evening" | "bedtime";
+
+export type MedicationFrequency = "daily" | "weekly";
+
+export interface MedicationReminder {
+  id: string;
+  name: string;
+  category: MedicationCategory;
+  dosageNote?: string;
+  frequency: MedicationFrequency;
+  /** 0 = Dimanche, 1 = Lundi, ..., 6 = Samedi (utilisé si frequency === "weekly") */
+  weeklyDayOfWeek?: number;
+  slot: MedicationSlot;
+  /** Format "HH:mm" */
+  reminderTime: string;
+  reminderEnabled: boolean;
+  active: boolean;
+  /** Clés "YYYY-MM-DD" des jours validés (max 90 conservés) */
+  takenDates: string[];
+  createdAt: string;
+}
+
+

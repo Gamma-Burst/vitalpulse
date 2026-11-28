@@ -1,0 +1,12 @@
+{
+  "outputGlb": "d:\\node animaze\\node_app\\vitalpulse\\public\\models\\coach\\coach-master.glb",
+  "glbBytes": 1282244,
+  "glbMb": 1.22,
+  "triangles": 27030,
+  "clips": {
+    "shoulder_rolls_breath": 132,
+    "chair_sit_to_stand": 108,
+    "wall_pushup": 96
+  },
+  "renderedCount": 12
+}
