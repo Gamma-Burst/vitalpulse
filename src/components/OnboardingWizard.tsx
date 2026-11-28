@@ -213,6 +213,7 @@ export function OnboardingWizard({
   const [favoriteSports, setFavoriteSports] = useState<SportDisciplineId[]>(
     initialProfile.favoriteSports || []
   );
+  const [showAllSports, setShowAllSports] = useState(false);
   const [dailyStepGoal, setDailyStepGoal] = useState<number>(
     initialProfile.dailyStepGoal || 8000
   );
@@ -792,11 +793,38 @@ export function OnboardingWizard({
                 </div>
 
                 <div>
-                  <p className="text-[11px] font-semibold text-slate-300 mb-1.5">
-                    Vos sports (sélection multiple — filtre votre bibliothèque)
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {SPORT_DISCIPLINES_CATALOG.map((sp) => {
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <p className="text-[11px] font-semibold text-slate-300">
+                      Vos sports ({favoriteSports.length} sélectionné{favoriteSports.length > 1 ? "s" : ""})
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowAllSports((v) => !v)}
+                      className="text-[11px] font-bold text-emerald-300 underline"
+                    >
+                      {showAllSports
+                        ? "Réduire la liste"
+                        : `Voir les ${SPORT_DISCIPLINES_CATALOG.length} sports`}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto pr-1">
+                    {(showAllSports
+                      ? SPORT_DISCIPLINES_CATALOG
+                      : SPORT_DISCIPLINES_CATALOG.filter((sp) =>
+                          [
+                            "muay_thai",
+                            "gym_hypertrophy",
+                            "running_trail",
+                            "football_team",
+                            "cycling",
+                            "swimming",
+                            "racket_padel",
+                            "crossfit_hiit",
+                            "yoga_pilates",
+                            "walking_hiking",
+                          ].includes(sp.id) || favoriteSports.includes(sp.id)
+                        )
+                    ).map((sp) => {
                       const picked = favoriteSports.includes(sp.id);
                       return (
                         <button
@@ -807,7 +835,7 @@ export function OnboardingWizard({
                             setFavoriteSports((prev) =>
                               prev.includes(sp.id)
                                 ? prev.filter((x) => x !== sp.id)
-                                : [...prev, sp.id]
+                                : [...prev, sp.id].slice(0, 12)
                             );
                           }}
                           className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${

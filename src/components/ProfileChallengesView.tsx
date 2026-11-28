@@ -28,7 +28,10 @@ import {
   SportDisciplineId,
   UserProfile,
 } from "@/types/vitalpulse";
-import { SPORT_DISCIPLINES_CATALOG } from "@/data/exercises-compendium";
+import {
+  SPORT_DISCIPLINE_GROUPS,
+  SPORT_DISCIPLINES_CATALOG,
+} from "@/data/exercises-compendium";
 import {
   subscribeBrowserToPush,
   requestFastingNotificationPermission,
@@ -199,6 +202,9 @@ export function ProfileChallengesView({
     setTimeout(() => setProfileSavedMsg(null), 3500);
     onSavedReturnHome?.("Profil & objectifs enregistrés avec succès !");
   };
+
+  const [sportFilter, setSportFilter] = useState("");
+  const [expandedSportGroup, setExpandedSportGroup] = useState<string>("all");
 
   useEffect(() => {
     if (profileSheetOpen) return;
@@ -970,35 +976,146 @@ export function ProfileChallengesView({
           </label>
         </div>
 
-        {/* Disciplines sportives préférées */}
-        <div className="space-y-2 rounded-2xl border border-slate-800 bg-slate-950/60 p-3 text-xs">
-          <span className="block font-semibold text-slate-300">
-            Sports pratiqués ({(form.favoriteSports || []).length} sélectionné{(form.favoriteSports || []).length > 1 ? "s" : ""})
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {SPORT_DISCIPLINES_CATALOG.map((disc) => {
+        {/* Disciplines sportives préférées (32 sports) + Charge d'entraînement + Ville */}
+        <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-slate-200">
+              Sports pratiqués ({(form.favoriteSports || []).length} sélectionné{(form.favoriteSports || []).length > 1 ? "s" : ""})
+            </span>
+            <input
+              type="text"
+              value={sportFilter}
+              onChange={(e) => setSportFilter(e.target.value)}
+              placeholder="Filtrer (ex: Boxe Thaï, Foot, Padel...)"
+              aria-label="Filtrer les disciplines sportives"
+              className="w-full sm:w-56 rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => setExpandedSportGroup("all")}
+              className={`shrink-0 rounded-xl px-2.5 py-1 text-[11px] font-semibold transition ${
+                expandedSportGroup === "all"
+                  ? "bg-emerald-500 text-slate-950 font-bold"
+                  : "border border-slate-700 bg-slate-900 text-slate-300"
+              }`}
+            >
+              Tous ({SPORT_DISCIPLINES_CATALOG.length})
+            </button>
+            {SPORT_DISCIPLINE_GROUPS.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => setExpandedSportGroup(g.id)}
+                className={`shrink-0 rounded-xl px-2.5 py-1 text-[11px] font-semibold transition ${
+                  expandedSportGroup === g.id
+                    ? "bg-emerald-500 text-slate-950 font-bold"
+                    : "border border-slate-700 bg-slate-900 text-slate-300"
+                }`}
+              >
+                {g.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 max-h-52 overflow-y-auto pr-1">
+            {SPORT_DISCIPLINES_CATALOG.filter((disc) => {
+              if (expandedSportGroup !== "all" && disc.group !== expandedSportGroup) {
+                return false;
+              }
+              const q = sportFilter.trim().toLowerCase();
+              if (!q) return true;
+              return `${disc.label} ${disc.shortDesc}`.toLowerCase().includes(q);
+            }).map((disc) => {
               const current = form.favoriteSports || [];
               const active = current.includes(disc.id);
               return (
                 <button
                   key={disc.id}
                   type="button"
+                  title={disc.shortDesc}
                   onClick={() => {
                     const next: SportDisciplineId[] = active
                       ? current.filter((x) => x !== disc.id)
-                      : [...current, disc.id];
+                      : [...current, disc.id].slice(0, 12);
                     setForm({ ...form, favoriteSports: next });
                   }}
                   className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
                     active
                       ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
-                      : "border-slate-700 bg-slate-900 text-slate-400 hover:border-slate-500"
+                      : "border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500"
                   }`}
                 >
-                  {disc.label}
+                  {disc.emoji} {disc.label}
                 </button>
               );
             })}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 pt-2 border-t border-slate-800/80">
+            <label className="space-y-1">
+              <span className="text-slate-400 block">Séances / semaine</span>
+              <input
+                type="number"
+                min={0}
+                max={35}
+                value={form.trainingSessionsPerWeek ?? 3}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    trainingSessionsPerWeek: Math.max(0, Math.min(35, Number(e.target.value) || 0)),
+                  })
+                }
+                className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-1.5 text-white tabular-nums"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-slate-400 block">Séances / jour max</span>
+              <select
+                value={form.trainingSessionsPerDay ?? 1}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    trainingSessionsPerDay: Math.max(1, Math.min(5, Number(e.target.value) || 1)),
+                  })
+                }
+                className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-1.5 text-white"
+              >
+                <option value={1}>1 séance / jour</option>
+                <option value={2}>2 séances / jour</option>
+                <option value={3}>3 séances / jour</option>
+                <option value={4}>4 séances / jour</option>
+                <option value={5}>5 séances / jour (stage / haut niveau)</option>
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-slate-400 block">Durée moy. (min)</span>
+              <input
+                type="number"
+                min={15}
+                max={240}
+                step={5}
+                value={form.trainingAvgMinutes ?? 60}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    trainingAvgMinutes: Math.max(15, Math.min(240, Number(e.target.value) || 60)),
+                  })
+                }
+                className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-1.5 text-white tabular-nums"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-slate-400 block">Ville (ADEPS / Maps)</span>
+              <ImeSafeTextInput
+                value={form.city || ""}
+                onValueChange={(val) => setForm({ ...form, city: val })}
+                placeholder="Ex: Namur, Liège, Lyon"
+                className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-1.5 text-white"
+              />
+            </label>
           </div>
         </div>
 

@@ -41,9 +41,9 @@ const athleteProfile: UserProfile = {
 };
 
 describe("FolloWeight v4.0 — Sports, Prise de masse ISSN, FW AI & Abonnement FW+", () => {
-  it("fournit 44 activités et 10 disciplines sportives sans double comptage sur la musculation", () => {
-    expect(EXERCISES_COMPENDIUM.length).toBe(44);
-    expect(SPORT_DISCIPLINES_CATALOG.length).toBe(10);
+  it("fournit 49 activités et 32 disciplines sportives sans double comptage sur la musculation", () => {
+    expect(EXERCISES_COMPENDIUM.length).toBe(49);
+    expect(SPORT_DISCIPLINES_CATALOG.length).toBe(32);
 
     const bench = EXERCISES_COMPENDIUM.find((e) => e.id === "gym-push-hypertrophy");
     const run = EXERCISES_COMPENDIUM.find((e) => e.id === "run-endurance-10kmh");

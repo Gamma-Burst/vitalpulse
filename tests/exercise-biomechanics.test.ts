@@ -29,8 +29,8 @@ const JOINT_KEYS: Array<keyof JointPoseMap> = [
 ];
 
 describe("exercise-biomechanics", () => {
-  it("couvre explicitement les 44 exercices de EXERCISES_COMPENDIUM", () => {
-    expect(EXERCISES_COMPENDIUM.length).toBe(44);
+  it("couvre explicitement les 49 exercices de EXERCISES_COMPENDIUM", () => {
+    expect(EXERCISES_COMPENDIUM.length).toBe(49);
 
     for (const ex of EXERCISES_COMPENDIUM) {
       const explicitSpec = EXERCISE_VISUAL_SPECS[ex.id];

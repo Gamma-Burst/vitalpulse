@@ -35,6 +35,7 @@ import { getExerciseVisualSpec, MUSCLE_LABELS_FR } from "@/lib/exercise-biomecha
 import { ExerciseVisualStage } from "@/components/coach/ExerciseVisualStage";
 import { MiniExerciseAvatar } from "@/components/coach/MiniExerciseAvatar";
 import { LiveSportTrackerCard } from "@/components/LiveSportTrackerCard";
+import { LocalActivitiesCard } from "@/components/LocalActivitiesCard";
 import { DetailSheet } from "@/components/ui/DetailSheet";
 import { InfoTip } from "@/components/ui/InfoTip";
 import {
@@ -791,6 +792,16 @@ export function ActivityCoachView({
           )}
         </div>
       </div>
+
+      {/* 2b. Autour de moi : Google Maps, Marches ADEPS & clubs selon vos pas restants */}
+      <LocalActivitiesCard
+        defaultCity={profile.city}
+        remainingSteps={Math.max(0, profile.dailyStepGoal - todayBalance.rawSteps)}
+        dailyStepGoal={profile.dailyStepGoal}
+        favoriteSportsLabels={favoriteSportIds.map(
+          (id) => SPORT_DISCIPLINES_CATALOG.find((x) => x.id === id)?.label ?? id
+        )}
+      />
 
       {/* 3. Outils complémentaires repliés (Podomètre, Suivi direct, Série souple) */}
       <div className="vp-card rounded-3xl p-4">

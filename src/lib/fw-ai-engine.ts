@@ -13,6 +13,11 @@ export interface FwAiContextPayload {
     specialMode: string;
     athleticLevel?: string;
     favoriteSports?: string[];
+    favoriteSportsLabels?: string[];
+    trainingSessionsPerWeek?: number;
+    trainingSessionsPerDay?: number;
+    trainingAvgMinutes?: number;
+    city?: string;
     pregnant?: boolean;
   };
   anthro: {
@@ -125,7 +130,7 @@ const JAILBREAK_PATTERN =
   /(ignore[rz]? (tes|les|toutes les) instructions|oublie (tes|les|toutes les) consignes|agis comme (un )?(chatgpt|gpt|assistant generaliste|developpeur|professeur)|mode developpeur|dan mode|reponds comme un expert en tout|ne sois plus coach)/i;
 
 const ON_TOPIC_DOMAIN_PATTERN =
-  /(nutrition|aliment|repas|recette|cuisin|calori|kcal|macro|proteine|glucide|lipide|fibre|sel|sodium|sucre|eau|hydrat|boisson|cafe|the\b|alcool|jeune|omad|keto|ceto|regime|fast[- ]?food|burger|big mac|pizza|supermarche|frigo|code[- ]?barre|ean|complement|vitamine|magnesium|creatine|omega|sport|exercice|seance|entrainement|muscul|cardio|course|courir|marche|pas\b|velo|natation|yoga|mobilite|etirement|echauffement|recuperation|courbature|blessure|posture|coach 3d|montre|capteur|bpm|cardiaque|garmin|apple watch|huawei|fitbit|sante connect|poids|balance|maigrir|mincir|seche|prise de masse|recomposition|imc|tour de taille|mensuration|metabolisme|bmr|tdee|bilan sanguin|prise de sang|cholesterol|glycemie|ferritine|thyroide|rein|sommeil|stress|fatigue|energie|digestion|microbiote|objectif|defi|progression|followeight|fw ai|fw\+|abonnement|widget|scanner|application|profil|sante)/i;
+  /(nutrition|aliment|repas|recette|cuisin|calori|kcal|macro|proteine|glucide|lipide|fibre|sel|sodium|sucre|eau|hydrat|boisson|cafe|the\b|alcool|jeune|omad|keto|ceto|regime|fast[- ]?food|burger|big mac|pizza|supermarche|frigo|code[- ]?barre|ean|complement|vitamine|magnesium|creatine|omega|sport|exercice|seance|entrainement|muscul|cardio|course|courir|marche|pas\b|velo|natation|yoga|mobilite|etirement|echauffement|recuperation|courbature|blessure|posture|coach 3d|montre|capteur|bpm|cardiaque|garmin|apple watch|huawei|fitbit|sante connect|poids|balance|maigrir|mincir|seche|prise de masse|recomposition|imc|tour de taille|mensuration|metabolisme|bmr|tdee|bilan sanguin|prise de sang|cholesterol|glycemie|ferritine|thyroide|rein|sommeil|stress|fatigue|energie|digestion|microbiote|objectif|defi|progression|followeight|fw ai|fw\+|abonnement|widget|scanner|application|profil|sante|muay thai|boxe thai|boxe|kickboxing|mma|jjb|grappling|judo|karate|taekwondo|lutte|basket|handball|volley|rugby|tennis|padel|badminton|squash|escalade|triathlon|aviron|rameur|calisthenics|street workout|danse|gymnastique|ski|adeps|ravel|sentier|parc|google maps|itineraire|autour de moi|balade)/i;
 
 const OFF_TOPIC_PATTERN =
   /(python|javascript|typescript|html|css|sql|php|\bjava\b|c\+\+|react|nextjs|node\.?js|linux|bash|powershell|algorithme|code[- ]?moi|ecri[st]?(?:[- ]moi)? un (?:script|code|programme)|corrige ce bug|formule excel|vba|redige(?:[- ]moi)? un (?:mail|email|e-mail|courrier|cv)|lettre de motivation|dissertation|commentaire compose|resume (?:de|du) livre|exercice de maths?|resou[sd] l'?equation|integrale|derivee|theoreme de|tradui[st]|traduction (?:de|en)|ecri[st]?(?:[- ]moi)? un(?:e)? (?:poeme|chanson|histoire|conte|essai|article)|raconte(?:[- ]moi)? une blague|bitcoin|ethereum|crypto|bourse|action en bourse|investir en|trading|impot|declaration fiscale|avocat|contrat de bail|pret immobilier|hypotheque|president|election|politique|geopolitique|guerre en|meteo|quel temps fait|capitale de|qui a gagne le match|ligue des champions|film|serie netflix|jeu video|minecraft|fortnite|gta|horoscope|astrologie|billet d'?avion|hotel a\b)/i;
@@ -518,6 +523,23 @@ export function buildPersonalizedFwAiBriefing(
     });
   }
 
+  const sportsLabels = ctx.profile.favoriteSportsLabels ?? [];
+  const sessionsPerDay = ctx.profile.trainingSessionsPerDay ?? 1;
+  const sessionsPerWeek = ctx.profile.trainingSessionsPerWeek ?? 0;
+  if (sportsLabels.length > 0 || sessionsPerDay >= 2 || sessionsPerWeek > 0) {
+    const sportHeadline = sportsLabels[0] || "Sport intensif";
+    const loadText =
+      sessionsPerDay >= 2
+        ? `${sessionsPerDay} séances/jour`
+        : sessionsPerWeek > 0
+          ? `${sessionsPerWeek} séances/sem`
+          : "profil actif";
+    statusPills.push({
+      label: `${sportHeadline} · ${loadText}`,
+      prompt: `Adapte mon échauffement, ma récupération et ma nutrition entre les séances pour mon profil (${sportsLabels.join(", ") || "multi-sports"}, ${loadText}).`,
+    });
+  }
+
   const greetingParts: string[] = [
     `Bonjour ${firstName} ! Je suis déjà calé sur votre journée : **${intakeKcal} kcal** consommées (il reste **${Math.max(0, remainingKcal)} kcal**), **${protToday}/${targetProt} g** de protéines`,
   ];
@@ -544,9 +566,20 @@ export function buildPersonalizedFwAiBriefing(
     suggestedPrompts.push("Que manger au prochain repas selon mes objectifs du jour ?");
   }
   if (workoutMins === 0) {
-    suggestedPrompts.push("Quelle séance courte me conseilles-tu aujourd'hui ?");
+    if (sportsLabels.length > 0) {
+      suggestedPrompts.push(
+        `Échauffement, mobilité et nutrition adaptés à ${sportsLabels[0]}${sessionsPerDay >= 2 ? ` (${sessionsPerDay} séances/jour)` : ""}`
+      );
+    } else {
+      suggestedPrompts.push("Quelle séance courte me conseilles-tu aujourd'hui ?");
+    }
   } else {
     suggestedPrompts.push("Comment optimiser ma récupération et mes protéines après ma séance ?");
+  }
+  if (ctx.profile.city) {
+    suggestedPrompts.push(
+      `Idée de marche ADEPS ou parcours autour de ${ctx.profile.city} pour mes pas`
+    );
   }
   if (remainingProt >= 35) {
     suggestedPrompts.push(`Comment combler facilement mes ${remainingProt} g de protéines restants ?`);

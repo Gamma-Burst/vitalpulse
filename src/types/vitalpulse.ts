@@ -5,16 +5,38 @@ export type ActivityProfile = "sedentary" | "lightly_active" | "active" | "very_
 export type AthleticLevel = "beginner" | "recreational" | "intermediate" | "athlete";
 
 export type SportDisciplineId =
+  | "muay_thai"
+  | "boxing_english"
+  | "kickboxing_k1"
+  | "mma"
+  | "bjj_grappling"
+  | "judo"
+  | "karate_taekwondo"
+  | "wrestling"
+  | "combat_boxing"
+  | "football_team"
+  | "basketball"
+  | "handball"
+  | "volleyball"
+  | "rugby"
+  | "tennis"
+  | "racket_padel"
+  | "badminton_squash"
   | "gym_hypertrophy"
+  | "calisthenics"
+  | "crossfit_hiit"
+  | "climbing"
   | "running_trail"
   | "cycling"
   | "swimming"
-  | "football_team"
-  | "racket_padel"
-  | "combat_boxing"
-  | "crossfit_hiit"
-  | "yoga_pilates"
-  | "walking_hiking";
+  | "triathlon"
+  | "athletics_sprint"
+  | "rowing"
+  | "walking_hiking"
+  | "dance_fitness"
+  | "gymnastics"
+  | "ski_snowboard"
+  | "yoga_pilates";
 
 export type PrimaryGoal =
   | "fat_loss"
@@ -139,6 +161,10 @@ export interface UserProfile {
   activityProfile: ActivityProfile;
   athleticLevel?: AthleticLevel;
   favoriteSports?: SportDisciplineId[];
+  trainingSessionsPerWeek?: number;
+  trainingSessionsPerDay?: number;
+  trainingAvgMinutes?: number;
+  city?: string;
   primaryGoal: PrimaryGoal;
   weeklyPaceKg: number; // e.g. -0.4 kg/week
   dailyStepGoal: number;

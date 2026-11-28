@@ -37,6 +37,7 @@ import {
   canUseLiveWebSearch,
 } from "@/lib/billing-bridge";
 import { computeFastingLiveStatus } from "@/lib/fasting-engine";
+import { SPORT_DISCIPLINES_CATALOG } from "@/data/exercises-compendium";
 import { ImeSafeTextInput } from "@/components/ui/ImeSafeInput";
 import {
   buildPersonalizedFwAiBriefing,
@@ -208,6 +209,13 @@ export function FwAiCoachView({
         specialMode: profile.specialMode,
         athleticLevel: profile.athleticLevel,
         favoriteSports: profile.favoriteSports,
+        favoriteSportsLabels: (profile.favoriteSports || []).map(
+          (id) => SPORT_DISCIPLINES_CATALOG.find((s) => s.id === id)?.label ?? id
+        ),
+        trainingSessionsPerWeek: profile.trainingSessionsPerWeek,
+        trainingSessionsPerDay: profile.trainingSessionsPerDay,
+        trainingAvgMinutes: profile.trainingAvgMinutes,
+        city: profile.city,
         pregnant: profile.pregnant,
       },
       anthro: {

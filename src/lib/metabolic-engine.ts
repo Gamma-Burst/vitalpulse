@@ -245,7 +245,10 @@ export function computeAnthropometrics(profile: UserProfile): AnthropometricRepo
       ? weightKg
       : idealBmi25Kg + 0.25 * (weightKg - idealBmi25Kg);
   const mlPerKg = profile.specialMode === "ketogenic" && !minorSafetyLock ? 33 : 30;
-  const athleticWaterBonusMl =
+  const sessionsPerDay = Math.max(1, Math.min(5, profile.trainingSessionsPerDay ?? 1));
+  const sessionsPerWeek = Math.max(0, Math.min(35, profile.trainingSessionsPerWeek ?? 0));
+  const highVolumeSessions = sessionsPerDay >= 2 || sessionsPerWeek >= 7;
+  const baseAthleticWater =
     profile.athleticLevel === "athlete" || profile.primaryGoal === "athletic_performance"
       ? 400
       : profile.athleticLevel === "intermediate"
@@ -253,9 +256,13 @@ export function computeAnthropometrics(profile: UserProfile): AnthropometricRepo
         : profile.athleticLevel === "recreational"
           ? 150
           : 0;
+  const multiSessionWaterBonus =
+    sessionsPerDay >= 3 ? 350 : sessionsPerDay === 2 ? 200 : highVolumeSessions ? 150 : 0;
+  const athleticWaterBonusMl = Math.min(650, baseAthleticWater + multiSessionWaterBonus);
   const rawAutoWaterMl =
     Math.round((hydrationRefKg * mlPerKg + athleticWaterBonusMl) / 50) * 50;
-  const autoWaterMl = Math.max(1500, Math.min(3500, rawAutoWaterMl));
+  const autoWaterCap = highVolumeSessions ? 4000 : 3500;
+  const autoWaterMl = Math.max(1500, Math.min(autoWaterCap, rawAutoWaterMl));
   const waterMl =
     typeof profile.dailyWaterGoalMl === "number" && Number.isFinite(profile.dailyWaterGoalMl)
       ? Math.max(1000, Math.min(4500, Math.round(profile.dailyWaterGoalMl)))
@@ -263,7 +270,8 @@ export function computeAnthropometrics(profile: UserProfile): AnthropometricRepo
   const isAthleticSodiumProfile =
     profile.primaryGoal === "athletic_performance" ||
     profile.specialMode === "high_protein_athlete" ||
-    profile.athleticLevel === "athlete";
+    profile.athleticLevel === "athlete" ||
+    highVolumeSessions;
   let sodiumMaxMg =
     profile.specialMode === "cardio_low_sodium"
       ? 1500

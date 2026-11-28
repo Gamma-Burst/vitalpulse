@@ -98,8 +98,28 @@ export function sanitizeUserProfile(raw?: Partial<UserProfile>): UserProfile {
         new Set(
           raw.favoriteSports.filter((s): s is SportDisciplineId => VALID_SPORT_IDS.has(s))
         )
-      ).slice(0, 10)
+      ).slice(0, 12)
     : undefined;
+
+  const trainingSessionsPerWeek =
+    typeof raw?.trainingSessionsPerWeek === "number" &&
+    Number.isFinite(raw.trainingSessionsPerWeek)
+      ? clampNum(raw.trainingSessionsPerWeek, 0, 35, 3)
+      : undefined;
+  const trainingSessionsPerDay =
+    typeof raw?.trainingSessionsPerDay === "number" &&
+    Number.isFinite(raw.trainingSessionsPerDay)
+      ? clampNum(raw.trainingSessionsPerDay, 1, 5, 1)
+      : undefined;
+  const trainingAvgMinutes =
+    typeof raw?.trainingAvgMinutes === "number" &&
+    Number.isFinite(raw.trainingAvgMinutes)
+      ? clampNum(raw.trainingAvgMinutes, 15, 240, 60)
+      : undefined;
+  const city =
+    typeof raw?.city === "string" && raw.city.trim()
+      ? raw.city.trim().slice(0, 80)
+      : undefined;
 
   const validBirthDate = isValidBirthDateIso(raw?.birthDate)
     ? raw!.birthDate!.trim()
@@ -122,6 +142,10 @@ export function sanitizeUserProfile(raw?: Partial<UserProfile>): UserProfile {
     activityProfile,
     ...(athleticLevel ? { athleticLevel } : {}),
     ...(favoriteSports && favoriteSports.length > 0 ? { favoriteSports } : {}),
+    ...(trainingSessionsPerWeek !== undefined ? { trainingSessionsPerWeek } : {}),
+    ...(trainingSessionsPerDay !== undefined ? { trainingSessionsPerDay } : {}),
+    ...(trainingAvgMinutes !== undefined ? { trainingAvgMinutes } : {}),
+    ...(city ? { city } : {}),
     primaryGoal,
     weeklyPaceKg: clampNum(raw?.weeklyPaceKg, -1.0, 0.5, -0.4, 2),
     dailyStepGoal: clampNum(raw?.dailyStepGoal, 1500, 30000, 8000),

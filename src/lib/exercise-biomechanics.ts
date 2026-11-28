@@ -4316,6 +4316,141 @@ export const EXERCISE_VISUAL_SPECS: Record<string, ExerciseVisualSpec> = {
       },
     ],
   },
+
+  "muay-thai-warmup-mobility": {
+    exerciseId: "muay-thai-warmup-mobility",
+    movements: [
+      {
+        id: "mt-warmup-rope",
+        labelFr: "Sautillés & corde Boxe Thaï",
+        archetype: "jump_rope",
+        prop: "jump_rope",
+        defaultCamera: "three_quarter",
+        cycleSeconds: 1.0,
+        primaryMuscles: ["calves", "shoulders", "cardio_heart"],
+        secondaryMuscles: ["quads", "forearms", "abs_core"],
+        breathingCue: {
+          eccentric: "Amorti souple sur l'avant du pied",
+          concentric: "Poignets relâchés près des hanches",
+        },
+        postureTips: ["Garde haute mentale, épaules basses et respiration rythmée."],
+      },
+      {
+        id: "mt-warmup-guard",
+        labelFr: "Garde Muay Thaï & ouverture hanches",
+        archetype: "martial_arts_guard_kick",
+        prop: "none",
+        defaultCamera: "three_quarter",
+        cycleSeconds: 2.3,
+        primaryMuscles: ["hip_flexors", "glutes", "shoulders"],
+        secondaryMuscles: ["obliques", "quads", "calves"],
+        breathingCue: {
+          eccentric: "Revenez toujours en garde équilibrée",
+          concentric: "Ouvrez la hanche en souplesse sur le kick",
+        },
+        postureTips: ["Pivotez bien le pied d'appui pour protéger le genou."],
+      },
+    ],
+  },
+
+  "muay-thai-paos-clinch": {
+    exerciseId: "muay-thai-paos-clinch",
+    movements: [
+      {
+        id: "mt-paos-strike",
+        labelFr: "Enchaînement poings, genoux & kick Muay Thaï",
+        archetype: "heavy_bag_boxing",
+        prop: "punching_bag",
+        defaultCamera: "three_quarter",
+        cycleSeconds: 1.9,
+        primaryMuscles: ["shoulders", "obliques", "cardio_heart"],
+        secondaryMuscles: ["quads", "glutes", "lats"],
+        breathingCue: {
+          eccentric: "Mains collées aux tempes au retour",
+          concentric: "Expiration sèche et rotation hanche-épaule",
+        },
+        postureTips: ["Restez gainé sans tomber en avant après la frappe."],
+      },
+      {
+        id: "mt-roundhouse",
+        labelFr: "Low/Middle Kick & équilibre sur appui",
+        archetype: "martial_arts_guard_kick",
+        prop: "none",
+        defaultCamera: "three_quarter",
+        cycleSeconds: 2.2,
+        primaryMuscles: ["hip_flexors", "glutes", "obliques"],
+        secondaryMuscles: ["quads", "calves", "abs_core"],
+        breathingCue: {
+          eccentric: "Ramenez le genou plié avant de reposer",
+          concentric: "Pivotez le talon d'appui et pivotez la hanche",
+        },
+        postureTips: ["Protégez votre menton avec le bras opposé pendant le kick."],
+      },
+    ],
+  },
+
+  "muay-thai-recovery-hips": {
+    exerciseId: "muay-thai-recovery-hips",
+    movements: [
+      {
+        id: "mt-recov-lunge",
+        labelFr: "Ouverture hanches & épaules post-combat",
+        archetype: "reverse_lunge",
+        prop: "yoga_mat",
+        defaultCamera: "side_profile",
+        cycleSeconds: 3.4,
+        primaryMuscles: ["hip_flexors", "glutes", "quads"],
+        secondaryMuscles: ["calves", "lower_back", "shoulders"],
+        breathingCue: {
+          eccentric: "Expirez lentement en ouvrant le bassin",
+          concentric: "Remontez en douceur sans forcer sur l'articulation",
+        },
+        postureTips: ["Respirez 4 secondes à l'inspiration, 6 secondes à l'expiration."],
+      },
+    ],
+  },
+
+  "kickboxing-mma-conditioning": {
+    exerciseId: "kickboxing-mma-conditioning",
+    movements: [
+      {
+        id: "mma-shadow",
+        labelFr: "Fractionné pied-poing haute intensité",
+        archetype: "shadow_boxing",
+        prop: "none",
+        defaultCamera: "three_quarter",
+        cycleSeconds: 1.8,
+        primaryMuscles: ["shoulders", "cardio_heart", "obliques"],
+        secondaryMuscles: ["quads", "triceps", "calves"],
+        breathingCue: {
+          eccentric: "Replis courts et déplacements légers",
+          concentric: "Frappes vives avec rotation du buste",
+        },
+        postureTips: ["Gardez le menton rentré et les coudes serrés aux côtes."],
+      },
+    ],
+  },
+
+  "adeps-active-walk-5k": {
+    exerciseId: "adeps-active-walk-5k",
+    movements: [
+      {
+        id: "adeps-walk-stride",
+        labelFr: "Allure active Marche ADEPS",
+        archetype: "brisk_walk",
+        prop: "none",
+        defaultCamera: "side_profile",
+        cycleSeconds: 1.3,
+        primaryMuscles: ["glutes", "calves", "cardio_heart"],
+        secondaryMuscles: ["quads", "hamstrings", "abs_core"],
+        breathingCue: {
+          eccentric: "Déroulez du talon jusqu'aux orteils",
+          concentric: "Balancez naturellement les bras pour engager le buste",
+        },
+        postureTips: ["Allure régulière et relâchée pour accumuler des pas sans choc."],
+      },
+    ],
+  },
 };
 
 export function getExerciseVisualSpec(exercise: Pick<ExerciseDefinition, "id" | "title" | "category">): ExerciseVisualSpec {
