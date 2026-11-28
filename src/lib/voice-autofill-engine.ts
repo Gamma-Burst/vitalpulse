@@ -382,11 +382,48 @@ export function sanitizeVoiceAutofillActions(
           : fallbackMeal.caloriesCentral;
 
       const clampMacro = (val: unknown, fb: number, maxVal: number) => {
+        if (val === null || val === undefined || val === "") return fb;
         const n = Number(val);
         return Number.isFinite(n) && n >= 0 && n <= maxVal
           ? +n.toFixed(1)
           : fb;
       };
+
+      let proteinG = clampMacro(raw.proteinG, fallbackMeal.macros.proteinG, 250);
+      let carbsG = clampMacro(raw.carbsG, fallbackMeal.macros.carbsG, 450);
+      let fatG = clampMacro(raw.fatG, fallbackMeal.macros.fatG, 200);
+      let fiberG = clampMacro(raw.fiberG, fallbackMeal.macros.fiberG, 100);
+      const rawSodium =
+        raw.sodiumMg === null || raw.sodiumMg === undefined || raw.sodiumMg === ""
+          ? NaN
+          : Number(raw.sodiumMg);
+      let sodiumMg =
+        Number.isFinite(rawSodium) && rawSodium >= 0 && rawSodium <= 6000
+          ? Math.round(rawSodium)
+          : fallbackMeal.macros.sodiumMg;
+
+      // Évite des macros incohérentes (ex: 0g P / 0g G / 0g L ou partiel à 0g) pour un plat >= 60 kcal
+      const rawMacroKcal = proteinG * 4 + carbsG * 4 + fatG * 9;
+      if (
+        estimatedKcal >= 60 &&
+        (rawMacroKcal < estimatedKcal * 0.65 ||
+          (proteinG === 0 && carbsG === 0 && fatG === 0))
+      ) {
+        const ratio =
+          fallbackMeal.caloriesCentral > 0
+            ? Math.max(0.4, Math.min(2.5, estimatedKcal / fallbackMeal.caloriesCentral))
+            : 1;
+        proteinG =
+          proteinG > 0 ? proteinG : +(fallbackMeal.macros.proteinG * ratio).toFixed(1);
+        carbsG =
+          carbsG > 0 ? carbsG : +(fallbackMeal.macros.carbsG * ratio).toFixed(1);
+        fatG = fatG > 0 ? fatG : +(fallbackMeal.macros.fatG * ratio).toFixed(1);
+        fiberG =
+          fiberG > 0 ? fiberG : +(fallbackMeal.macros.fiberG * ratio).toFixed(1);
+        if (sodiumMg === 0) {
+          sodiumMg = Math.round(fallbackMeal.macros.sodiumMg * ratio);
+        }
+      }
 
       out.push({
         id,
@@ -397,16 +434,11 @@ export function sanitizeVoiceAutofillActions(
           String(raw.dishTitle ?? "").trim().slice(0, 90) ||
           fallbackMeal.dishTitle,
         estimatedKcal,
-        proteinG: clampMacro(raw.proteinG, fallbackMeal.macros.proteinG, 250),
-        carbsG: clampMacro(raw.carbsG, fallbackMeal.macros.carbsG, 450),
-        fatG: clampMacro(raw.fatG, fallbackMeal.macros.fatG, 200),
-        fiberG: clampMacro(raw.fiberG, fallbackMeal.macros.fiberG, 100),
-        sodiumMg:
-          Number.isFinite(Number(raw.sodiumMg)) &&
-          Number(raw.sodiumMg) >= 0 &&
-          Number(raw.sodiumMg) <= 6000
-            ? Math.round(Number(raw.sodiumMg))
-            : fallbackMeal.macros.sodiumMg,
+        proteinG,
+        carbsG,
+        fatG,
+        fiberG,
+        sodiumMg,
       });
     } else if (kind === "water") {
       const mlRaw = Number(raw.milliliters);

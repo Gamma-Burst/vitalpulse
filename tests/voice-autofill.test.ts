@@ -128,6 +128,23 @@ describe("Journal Vocal Auto-Rempli IA (FW+ & Découverte 3 essais)", () => {
     );
     expect(sanitized.actions.map((a) => a.kind)).toEqual(["water"]);
     expect(sanitized.warningsFr.length).toBeGreaterThan(0);
+
+    const mealFixed = sanitizeVoiceAutofillActions([
+      {
+        kind: "meal",
+        mealType: "breakfast",
+        description: "2 œufs et une tartine",
+        estimatedKcal: 247,
+        proteinG: null,
+        carbsG: 0,
+        fatG: 0,
+      },
+    ]);
+    expect(mealFixed.actions[0]?.kind).toBe("meal");
+    if (mealFixed.actions[0]?.kind === "meal") {
+      expect(mealFixed.actions[0].proteinG).toBeGreaterThan(5);
+      expect(mealFixed.actions[0].carbsG).toBeGreaterThan(5);
+    }
   });
 
   it("refuse les dictées hors-sujet et valide les Data URLs audio Gemini", () => {
