@@ -72,6 +72,7 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
   const [speed, setSpeed] = useState<0.5 | 1>(1);
   const [cameraPreset, setCameraPreset] = useState<CameraViewPreset>(move.defaultCamera);
   const [repCount, setRepCount] = useState(1);
+  const [usingTripoHd, setUsingTripoHd] = useState(false);
   const [hudState, setHudState] = useState<{
     isConcentric: boolean;
     contraction01: number;
@@ -103,6 +104,9 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
   const requestRenderRef = useRef<(() => void) | null>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const activeActionRef = useRef<THREE.AnimationAction | null>(null);
+  const syncGlbMoveRef = useRef<((archetype: string) => void) | null>(null);
+  const isUsingGlbClipRef = useRef(false);
+  const activeClipDurationRef = useRef<number>(move.cycleSeconds);
 
   // Synchroniser caméra par défaut lors d'un changement de sous-mouvement
   const animClockRef = useRef<{ elapsedSec: number; prevRep: number }>({
@@ -144,8 +148,9 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
     cameraPresetRef.current = move.defaultCamera;
     animClockRef.current = { elapsedSec: 0, prevRep: 1 };
     setRepCount(1);
+    syncGlbMoveRef.current?.(move.archetype);
     animateCameraPreset(move.defaultCamera, false);
-  }, [move.id, move.defaultCamera]);
+  }, [move.id, move.archetype, move.defaultCamera]);
 
   useEffect(() => {
     if (!cueBadgeRef.current) return;
@@ -763,12 +768,54 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
     const glbGroup = new THREE.Group();
     glbGroup.visible = false;
     scene.add(glbGroup);
+    let glbClips: THREE.AnimationClip[] = [];
+
+    const applyGlbClipForMove = (archetype: string) => {
+      if (!mixerRef.current || glbClips.length === 0) {
+        isUsingGlbClipRef.current = false;
+        characterRoot.visible = true;
+        glbGroup.visible = false;
+        setUsingTripoHd(false);
+        return;
+      }
+      const pilotEntry = getPilotClipEntry(archetype);
+      const matched = pilotEntry
+        ? glbClips.find((c) => c.name === pilotEntry.clipName)
+        : undefined;
+      if (!matched) {
+        if (activeActionRef.current) {
+          activeActionRef.current.stop();
+          activeActionRef.current = null;
+        }
+        isUsingGlbClipRef.current = false;
+        characterRoot.visible = true;
+        glbGroup.visible = false;
+        setUsingTripoHd(false);
+        requestRenderRef.current?.();
+        return;
+      }
+      if (activeActionRef.current) {
+        activeActionRef.current.stop();
+      }
+      const nextAction = mixerRef.current.clipAction(matched);
+      nextAction.reset();
+      nextAction.setLoop(THREE.LoopRepeat, Infinity);
+      nextAction.play();
+      activeActionRef.current = nextAction;
+      activeClipDurationRef.current = Math.max(0.8, matched.duration);
+      isUsingGlbClipRef.current = true;
+      characterRoot.visible = false;
+      glbGroup.visible = true;
+      setUsingTripoHd(true);
+      mixerRef.current.update(0);
+      requestRenderRef.current?.();
+    };
+    syncGlbMoveRef.current = applyGlbClipForMove;
+
     if (COACH_3D_MANIFEST.hasVerifiedGlb) {
-      const pilotEntry = getPilotClipEntry(moveRef.current.archetype);
-      const modelUrl = pilotEntry?.glbClipUrl || COACH_3D_MANIFEST.masterModelUrl;
       const loader = new GLTFLoader();
       loader.load(
-        modelUrl,
+        COACH_3D_MANIFEST.masterModelUrl,
         (gltf) => {
           if (disposed) return;
           const loadedScene = gltf.scene;
@@ -790,27 +837,19 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
             }
           });
           glbGroup.add(loadedScene);
-          characterRoot.visible = false;
-          glbGroup.visible = true;
-
-          if (gltf.animations.length > 0) {
-            const mixer = new THREE.AnimationMixer(loadedScene);
-            const targetClip =
-              (pilotEntry
-                ? gltf.animations.find((c) => c.name === pilotEntry.clipName)
-                : undefined) ?? gltf.animations[0];
-            const action = mixer.clipAction(targetClip);
-            action.play();
-            mixerRef.current = mixer;
-            activeActionRef.current = action;
+          glbClips = gltf.animations;
+          if (glbClips.length > 0) {
+            mixerRef.current = new THREE.AnimationMixer(loadedScene);
           }
-          requestRenderRef.current?.();
+          applyGlbClipForMove(moveRef.current.archetype);
         },
         undefined,
         () => {
           // Repli silencieux sur le coach articulé Three.js si GLB indisponible
+          isUsingGlbClipRef.current = false;
           characterRoot.visible = true;
           glbGroup.visible = false;
+          setUsingTripoHd(false);
         }
       );
     }
@@ -833,10 +872,12 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
       lastTime = now;
 
       const curMove = moveRef.current;
-      const cycleSec = Math.max(0.65, curMove.cycleSeconds);
+      const cycleSec = isUsingGlbClipRef.current
+        ? Math.max(0.8, activeClipDurationRef.current)
+        : Math.max(0.65, curMove.cycleSeconds);
       if (isPlayingRef.current) {
         animClockRef.current.elapsedSec += dt * speedRef.current;
-        if (mixerRef.current) {
+        if (isUsingGlbClipRef.current && mixerRef.current) {
           mixerRef.current.timeScale = speedRef.current;
           mixerRef.current.update(dt);
         }
@@ -1092,11 +1133,13 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
 
     scheduleRender();
 
+    const camRig = camRigRef.current;
     return () => {
       disposed = true;
       requestRenderRef.current = null;
+      syncGlbMoveRef.current = null;
       document.removeEventListener("visibilitychange", onVisibility);
-      gsap.killTweensOf(camRigRef.current);
+      gsap.killTweensOf(camRig);
       if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
       if (mixerRef.current) {
@@ -1171,8 +1214,9 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
             onClick={() => {
               animClockRef.current = { elapsedSec: 0, prevRep: 1 };
               setRepCount(1);
-              if (activeActionRef.current) {
+              if (activeActionRef.current && mixerRef.current) {
                 activeActionRef.current.reset();
+                mixerRef.current.update(0);
               }
               requestRenderRef.current?.();
             }}
@@ -1237,11 +1281,16 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
           className="h-full w-full cursor-grab active:cursor-grabbing"
         />
 
-        {/* Badge Répétition + Indication de glisser pour tourner */}
-        <div className="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-2">
+        {/* Badge Répétition + Modèle 3D + Indication de glisser pour tourner */}
+        <div className="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-1.5">
           <span className="rounded-full border border-emerald-400/40 bg-slate-950/80 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300 backdrop-blur tabular-nums">
             Rép. #{repCount}
           </span>
+          {usingTripoHd && (
+            <span className="rounded-full border border-sky-400/45 bg-sky-500/20 px-2 py-0.5 text-[10px] font-extrabold text-sky-200 backdrop-blur">
+              Coach 3D HD
+            </span>
+          )}
           <span className="hidden sm:inline-block rounded-full bg-slate-950/75 px-2 py-0.5 text-[10px] text-slate-400">
             Glissez pour tourner à 360°
           </span>

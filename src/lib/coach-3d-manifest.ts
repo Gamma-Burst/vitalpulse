@@ -18,13 +18,19 @@ export const COACH_3D_BUDGET = {
 } as const;
 
 export const COACH_3D_MANIFEST = {
-  // Passez `hasVerifiedGlb` à `true` une fois `public/models/coach/coach-master.glb` généré et contrôlé visuellement.
-  hasVerifiedGlb: false,
+  hasVerifiedGlb: true,
   masterModelUrl: "/models/coach/coach-master.glb",
+  stats: {
+    triangles: 27_030,
+    sizeMb: 1.22,
+    clips: ["shoulder_rolls_breath", "chair_sit_to_stand", "wall_pushup"] as const,
+    tripoTaskId: "991724d8-3ed3-450d-9d47-91558ae6eb5e",
+    rigTaskId: "9d59a838-3a43-4be9-9605-1e5062a8c7ff",
+  },
   characterSpec: {
-    styleFr: "Coach sportif adulte neutre, tenue émeraude & anthracite, silhouette lisible",
+    styleFr: "Coach sportif adulte Tripo HD, tenue émeraude & anthracite, normalisé Blender",
     heightMeters: 1.72,
-    poseType: "A-pose symétrique avec articulations libres",
+    poseType: "Bipède Tripo v1 + 3 clips pilotes Blender 30 fps",
   },
   pilots: [
     {
