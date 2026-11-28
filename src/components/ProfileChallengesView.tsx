@@ -367,7 +367,7 @@ export function ProfileChallengesView({
       } else if (typeof Notification !== "undefined" && Notification.permission === "granted") {
         new Notification("FolloWeight · Rappel Challenge", {
           body: `Objectif du jour : ${todayBalance.rawSteps} / ${form.dailyStepGoal} pas.`,
-          icon: "/icons/icon-192.png",
+          icon: "/icons/icon-192.png?v=3",
         });
         setPushStatus("Notification locale affichée sur cet appareil.");
       } else {

@@ -608,8 +608,8 @@ export async function sendFastingTransitionAlert(payload: {
       const reg = await navigator.serviceWorker.ready;
       await reg.showNotification(payload.title, {
         body: payload.body,
-        icon: "/icons/icon-192.png",
-        badge: "/icons/icon-192.png",
+        icon: "/icons/icon-192.png?v=3",
+        badge: "/icons/icon-192.png?v=3",
         tag: payload.key,
         data: { url: "/" },
       });
@@ -640,7 +640,7 @@ export async function sendFastingTransitionAlert(payload: {
   try {
     new Notification(payload.title, {
       body: payload.body,
-      icon: "/icons/icon-192.png",
+      icon: "/icons/icon-192.png?v=3",
       tag: payload.key,
     });
     return { deliveredVia: "web-notification" };

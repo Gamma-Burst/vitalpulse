@@ -1,5 +1,5 @@
-const CACHE_NAME = "followeight-pwa-v2";
-const STATIC_ASSETS = ["/", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
+const CACHE_NAME = "followeight-pwa-v3";
+const STATIC_ASSETS = ["/", "/manifest.webmanifest", "/favicon.ico?v=3", "/icons/icon.svg?v=3", "/icons/icon-192.png?v=3"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -53,8 +53,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
-      icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      icon: "/icons/icon-192.png?v=3",
+      badge: "/icons/icon-192.png?v=3",
       tag,
       renotify: Boolean(data.tag && data.tag !== "followeight-push"),
       vibrate: [180, 80, 180],
@@ -91,8 +91,8 @@ self.addEventListener("message", (event) => {
       data.title || "FolloWeight · Cycle Jeûne & Repas",
       {
         body: data.body || "Votre fenêtre alimentaire vient de changer.",
-        icon: "/icons/icon-192.png",
-        badge: "/icons/icon-192.png",
+        icon: "/icons/icon-192.png?v=3",
+        badge: "/icons/icon-192.png?v=3",
         tag: data.key || "followeight-fast-transition",
         data: { url: "/" },
       }

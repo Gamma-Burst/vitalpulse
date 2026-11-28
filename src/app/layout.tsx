@@ -40,7 +40,7 @@ export const metadata: Metadata = {
       "Analysez vos repas en photo, scannez vos codes-barres, suivez votre poids lissé EMA, votre jeûne intermittent et vos objectifs personnels sans aucune publicité.",
     images: [
       {
-        url: "/icons/icon-512.png",
+        url: "/icons/icon-512.png?v=3",
         width: 512,
         height: 512,
         alt: "FolloWeight — Coach Nutrition, Sport & Métabolisme IA",
@@ -52,7 +52,7 @@ export const metadata: Metadata = {
     title: "FolloWeight · Coach Nutrition, Sport & Métabolisme IA",
     description:
       "Photo plat & frigo IA, code-barres EAN, poids lissé EMA, jeûne OMAD et objectifs avec félicitations — 100 % sans publicité.",
-    images: ["/icons/icon-512.png"],
+    images: ["/icons/icon-512.png?v=3"],
   },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
@@ -61,8 +61,16 @@ export const metadata: Metadata = {
     title: "FolloWeight",
   },
   icons: {
-    icon: "/icons/icon-192.png",
-    apple: "/icons/icon-192.png",
+    icon: [
+      { url: "/favicon.ico?v=3", sizes: "any" },
+      { url: "/icons/favicon-32.png?v=3", type: "image/png", sizes: "32x32" },
+      { url: "/icons/icon-192.png?v=3", type: "image/png", sizes: "192x192" },
+      { url: "/icons/icon-512.png?v=3", type: "image/png", sizes: "512x512" },
+    ],
+    shortcut: "/favicon.ico?v=3",
+    apple: [
+      { url: "/icons/apple-touch-icon.png?v=3", sizes: "180x180", type: "image/png" },
+    ],
   },
 };
 
@@ -74,7 +82,7 @@ const STRUCTURED_DATA_JSON = JSON.stringify({
       "@id": "https://followeight.com/#organization",
       name: "Maison Mercier",
       url: "https://followeight.com",
-      logo: "https://followeight.com/icons/icon-512.png",
+      logo: "https://followeight.com/icons/icon-512.png?v=3",
     },
     {
       "@type": "WebApplication",
