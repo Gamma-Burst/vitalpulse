@@ -1,7 +1,7 @@
 /**
  * Moteur local "Autour de moi" pour FolloWeight :
  * - Mission pas du jour -> distance & durée réelle de marche
- * - Liens officiels Google Maps & Google Agenda (zéro coût clé API Maps)
+ * - Liens officiels Google Maps (par lieu/commune réel ou /@lat,lng,13z sans "near") & Google Agenda
  * - Suggestions déterministes (Marches ADEPS, Parcs/RAVeL, Clubs sportifs)
  */
 
@@ -42,7 +42,6 @@ export function computeStepWalkMission(remainingStepsRaw: number): StepWalkMissi
       completed: true,
     };
   }
-  // Environ 1 320 pas par kilomètre (~76 cm/pas), cadence ~5 km/h (105 pas/min)
   const distanceKm = +Math.max(0.4, remainingSteps / 1320).toFixed(1);
   const walkMinutes = Math.max(5, Math.round(remainingSteps / 105));
   const recommendedAdepsKm: 5 | 10 | 15 =
@@ -56,23 +55,52 @@ export function computeStepWalkMission(remainingStepsRaw: number): StepWalkMissi
   };
 }
 
+/**
+ * Construit un lien Google Maps toujours valide :
+ * - Avec commune/lieu : `?api=1&query=<lieu, commune>` (jamais `near lat,lng` qui provoque une erreur Maps)
+ * - Sans commune (GPS seul) : `/maps/search/<requête>/@lat,lng,13z`
+ */
 export function buildGoogleMapsSearchUrl(
   query: string,
   opts?: { city?: string; lat?: number; lng?: number }
 ): string {
-  const cleanQuery = String(query || "").trim() || "parc marche sentier";
+  const cleaned = String(query || "")
+    .replace(/\bnear\s+[-0-9.,\s]+/gi, "")
+    .replace(/\bautour de moi\b/gi, "")
+    .trim();
+  const safeQuery = cleaned || "parc sentier randonnee";
   const city = opts?.city?.trim();
   const hasCoords =
     typeof opts?.lat === "number" &&
     Number.isFinite(opts.lat) &&
     typeof opts?.lng === "number" &&
     Number.isFinite(opts.lng);
-  const fullQuery = city
-    ? `${cleanQuery} ${city}`
-    : hasCoords
-      ? `${cleanQuery} near ${opts!.lat!.toFixed(4)},${opts!.lng!.toFixed(4)}`
-      : cleanQuery;
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullQuery)}`;
+
+  if (city) {
+    const queryWithCity = safeQuery.toLowerCase().includes(city.toLowerCase())
+      ? safeQuery
+      : `${safeQuery}, ${city}`;
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(queryWithCity)}`;
+  }
+
+  if (hasCoords) {
+    return `https://www.google.com/maps/search/${encodeURIComponent(safeQuery)}/@${opts!.lat!.toFixed(5)},${opts!.lng!.toFixed(5)},13z`;
+  }
+
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(safeQuery)}`;
+}
+
+export function buildGoogleMapsPlaceOrCoordsUrl(params: {
+  placeQuery: string;
+  city?: string;
+  lat?: number;
+  lng?: number;
+}): string {
+  return buildGoogleMapsSearchUrl(params.placeQuery, {
+    city: params.city,
+    lat: params.lat,
+    lng: params.lng,
+  });
 }
 
 function formatGoogleCalDateUtc(d: Date): string {
@@ -108,16 +136,24 @@ export function buildGoogleCalendarEventUrl(params: {
 
 export function buildFallbackLocalSuggestions(params: {
   city?: string;
+  region?: string;
   lat?: number;
   lng?: number;
   remainingSteps: number;
   favoriteSportsLabels?: string[];
   mode?: LocalActivityCategory;
 }): LocalActivitySuggestion[] {
-  const cityLabel = params.city?.trim() || "autour de moi";
+  const cleanCity = params.city?.trim();
+  const areaLabel = cleanCity
+    ? params.region
+      ? `${cleanCity} (${params.region})`
+      : cleanCity
+    : "Secteur local";
   const mission = computeStepWalkMission(params.remainingSteps);
-  const sports = (params.favoriteSportsLabels || []).filter(Boolean);
-  const mainSport = sports[0] || "Boxe Thaï";
+  const nonWalkingSports = (params.favoriteSportsLabels || [])
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && !/marche adeps|randonn/i.test(s));
+  const clubSport = nonWalkingSports[0] || "Club de sport & fitness";
 
   const adepsSteps = mission.recommendedAdepsKm * 1320;
   const adepsMin = mission.recommendedAdepsKm * 12;
@@ -128,24 +164,28 @@ export function buildFallbackLocalSuggestions(params: {
   const items: LocalActivitySuggestion[] = [
     {
       id: "local-adeps-walk",
-      title: `Marche ADEPS ${mission.recommendedAdepsKm} km (${cityLabel})`,
+      title: cleanCity
+        ? `Marche ADEPS / Rando ${mission.recommendedAdepsKm} km · ${cleanCity}`
+        : `Marche ADEPS / Randonnée ${mission.recommendedAdepsKm} km`,
       category: "adeps",
-      locationLabel: cityLabel,
+      locationLabel: areaLabel,
       distanceKm: mission.recommendedAdepsKm,
       estimatedSteps: adepsSteps,
       estimatedMinutes: adepsMin,
       scheduleFr: "Dimanches & jours fériés · 08h00–18h00",
-      descriptionFr:
-        "Parcours balisé Point Vert ADEPS (5, 10 ou 15 km) pour cumuler vos pas en plein air en famille ou en club.",
-      googleMapsUrl: buildGoogleMapsSearchUrl("Marche ADEPS Point Vert", {
-        city: params.city,
+      descriptionFr: cleanCity
+        ? `Départs Point Vert ADEPS et sentiers balisés autour de ${cleanCity} (boucles 5, 10 ou 15 km).`
+        : "Consultez les départs Point Vert ADEPS (5, 10 ou 15 km) et sentiers balisés près de votre position.",
+      googleMapsUrl: buildGoogleMapsPlaceOrCoordsUrl({
+        placeQuery: cleanCity ? `sentier randonnée ${cleanCity}` : "sentier randonnée",
+        city: cleanCity,
         lat: params.lat,
         lng: params.lng,
       }),
       googleCalendarUrl: buildGoogleCalendarEventUrl({
-        title: `FolloWeight · Marche ADEPS ${mission.recommendedAdepsKm} km`,
+        title: `FolloWeight · Marche ADEPS ${mission.recommendedAdepsKm} km (${cleanCity || "Sortie"})`,
         details: `Objectif ~${adepsSteps.toLocaleString("fr-FR")} pas via FolloWeight. Emportez eau + collation.`,
-        location: cityLabel,
+        location: areaLabel,
         durationMinutes: adepsMin,
       }),
       sourceUrl: "https://www.sport-adeps.be/index.php?id=5931",
@@ -153,44 +193,48 @@ export function buildFallbackLocalSuggestions(params: {
     },
     {
       id: "local-park-loop",
-      title: `Boucle Parc / RAVeL · ${parkKm} km (~${parkSteps.toLocaleString("fr-FR")} pas)`,
+      title: cleanCity
+        ? `Parcours Parc / RAVeL ${parkKm} km · ${cleanCity}`
+        : `Parcours Parc / Voie verte · ${parkKm} km`,
       category: "parks",
-      locationLabel: cityLabel,
+      locationLabel: areaLabel,
       distanceKm: parkKm,
       estimatedSteps: parkSteps,
       estimatedMinutes: parkMin,
       scheduleFr: "Ouvert aujourd'hui",
-      descriptionFr: `Parcours piéton calibré sur vos ${parkSteps.toLocaleString("fr-FR")} pas ciblés dans un parc ou sur le RAVeL / voie verte proche.`,
-      googleMapsUrl: buildGoogleMapsSearchUrl("parc sentier pédestre RAVeL", {
-        city: params.city,
+      descriptionFr: `Itinéraire piéton calibré sur ${parkSteps.toLocaleString("fr-FR")} pas dans un parc ou sur un RAVeL / voie verte proche.`,
+      googleMapsUrl: buildGoogleMapsPlaceOrCoordsUrl({
+        placeQuery: cleanCity ? `parc promenade ${cleanCity}` : "parc promenade",
+        city: cleanCity,
         lat: params.lat,
         lng: params.lng,
       }),
       googleCalendarUrl: buildGoogleCalendarEventUrl({
         title: `FolloWeight · Marche active ${parkSteps.toLocaleString("fr-FR")} pas`,
         details: `Boucle de ${parkKm} km (~${parkMin} min) pour compléter l'objectif quotidien.`,
-        location: cityLabel,
+        location: areaLabel,
         durationMinutes: parkMin,
       }),
     },
     {
       id: "local-sport-club",
-      title: `Club & entraînement ${mainSport} (${cityLabel})`,
+      title: cleanCity ? `${clubSport} · ${cleanCity}` : `${clubSport} à proximité`,
       category: "clubs",
-      locationLabel: cityLabel,
+      locationLabel: areaLabel,
       estimatedSteps: 3800,
       estimatedMinutes: 60,
-      scheduleFr: "Créneaux club & séances libres",
-      descriptionFr: `Trouvez les clubs, salles ou créneaux d'entraînement de ${mainSport} les mieux notés sur Google Maps près de chez vous.`,
-      googleMapsUrl: buildGoogleMapsSearchUrl(`club ${mainSport}`, {
-        city: params.city,
+      scheduleFr: "Clubs & salles ouverts",
+      descriptionFr: `Clubs, salles et terrains pour pratiquer (${clubSport}) dans le secteur de ${areaLabel}.`,
+      googleMapsUrl: buildGoogleMapsPlaceOrCoordsUrl({
+        placeQuery: cleanCity ? `${clubSport} ${cleanCity}` : clubSport,
+        city: cleanCity,
         lat: params.lat,
         lng: params.lng,
       }),
       googleCalendarUrl: buildGoogleCalendarEventUrl({
-        title: `FolloWeight · Séance ${mainSport}`,
-        details: `Hydratation + échauffement 12 min avant la séance (${cityLabel}).`,
-        location: cityLabel,
+        title: `FolloWeight · Séance ${clubSport}`,
+        details: `Hydratation + échauffement 12 min avant la séance (${areaLabel}).`,
+        location: areaLabel,
         durationMinutes: 60,
       }),
     },

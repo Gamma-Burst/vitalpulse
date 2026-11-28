@@ -120,10 +120,14 @@ export function extractGeminiGroundingSources(
       domain = "";
     }
     const rawTitle = typeof ch?.web?.title === "string" ? ch.web.title.trim() : "";
+    const cleanDomain =
+      domain.includes("vertexaisearch.cloud.google.com") && rawTitle
+        ? rawTitle.replace(/^https?:\/\//i, "").replace(/^www\./i, "")
+        : domain || "web";
     out.push({
-      title: rawTitle || domain || "Source Web",
+      title: rawTitle || cleanDomain || "Source Web",
       url: uri,
-      domain: domain || "web",
+      domain: cleanDomain,
     });
     if (out.length >= 4) break;
   }

@@ -40,6 +40,7 @@ export function LocalActivitiesCard({
   favoriteSportsLabels,
 }: LocalActivitiesCardProps) {
   const [city, setCity] = useState(defaultCity);
+  const [resolvedRegion, setResolvedRegion] = useState<string | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [mode, setMode] = useState<LocalActivityCategory>("all");
   const [loading, setLoading] = useState(false);
@@ -58,27 +59,47 @@ export function LocalActivitiesCard({
     () =>
       buildFallbackLocalSuggestions({
         city: city.trim() || undefined,
+        region: resolvedRegion || undefined,
         lat: coords?.lat,
         lng: coords?.lng,
         remainingSteps,
         favoriteSportsLabels,
         mode,
       }),
-    [city, coords, remainingSteps, favoriteSportsLabels, mode]
+    [city, resolvedRegion, coords, remainingSteps, favoriteSportsLabels, mode]
   );
 
-  const displayedSuggestions = remoteSuggestions ?? fallbackSuggestions;
+  const displayedSuggestions = useMemo(() => {
+    if (!remoteSuggestions) return fallbackSuggestions;
+    if (mode === "all") return remoteSuggestions;
+    const filtered = remoteSuggestions.filter((item) => item.category === mode);
+    return filtered.length > 0 ? filtered : fallbackSuggestions;
+  }, [remoteSuggestions, fallbackSuggestions, mode]);
+
+  const uniqueSources = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Array<{ title: string; url: string; domain: string }> = [];
+    for (const s of sources) {
+      const label = (s.domain || s.title || "").trim();
+      if (!label || /vertexaisearch\.cloud\.google\.com/i.test(label)) continue;
+      if (seen.has(label.toLowerCase())) continue;
+      seen.add(label.toLowerCase());
+      out.push(s);
+    }
+    return out.slice(0, 4);
+  }, [sources]);
 
   async function runLocalSearch(
     overrideCoords?: { lat: number; lng: number },
-    overrideMode?: LocalActivityCategory
+    overrideMode?: LocalActivityCategory,
+    overrideCity?: string
   ) {
     const activeMode = overrideMode ?? mode;
     const activeCoords = overrideCoords ?? coords;
-    const trimmedCity = city.trim();
+    const trimmedCity = (overrideCity ?? city).trim();
     if (!trimmedCity && !activeCoords) {
       setStatusNotice(
-        "Entrez votre ville (ex: Namur, Liège, Lyon) ou cliquez sur Ma position GPS pour des marches ADEPS et parcours réels."
+        "Entrez votre ville (ex: Namur, Jodoigne, Lyon) ou cliquez sur GPS pour trouver des marches ADEPS et parcours réels."
       );
       return;
     }
@@ -100,6 +121,19 @@ export function LocalActivitiesCard({
       });
       if (!res.ok) throw new Error("Recherche indisponible");
       const data = await res.json();
+      if (typeof data.resolvedCity === "string" && data.resolvedCity.trim() && !trimmedCity) {
+        setCity(data.resolvedCity.trim());
+      }
+      if (typeof data.resolvedRegion === "string" && data.resolvedRegion.trim()) {
+        setResolvedRegion(data.resolvedRegion.trim());
+      }
+      if (typeof data.resolvedCity === "string" && data.resolvedCity.trim()) {
+        setStatusNotice(
+          `Secteur détecté : ${data.resolvedCity.trim()}${
+            data.resolvedRegion ? ` (${data.resolvedRegion})` : ""
+          }`
+        );
+      }
       setProvider(
         data.provider === "gemini-local-search" ? "gemini-local-search" : "local-fallback"
       );
@@ -121,13 +155,15 @@ export function LocalActivitiesCard({
       setStatusNotice("Géolocalisation indisponible : saisissez simplement votre ville.");
       return;
     }
-    setStatusNotice("Localisation en cours…");
+    setStatusNotice("Localisation GPS et identification de votre commune en cours…");
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const nextCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setCoords(nextCoords);
-        setStatusNotice("Position GPS détectée — recherche autour de vous…");
-        void runLocalSearch(nextCoords);
+        // Passe "" en ville afin que le serveur résolve la vraie commune des coordonnées GPS
+        setCity("");
+        setResolvedRegion(null);
+        void runLocalSearch(nextCoords, mode, "");
       },
       () => {
         setStatusNotice(
@@ -167,9 +203,10 @@ export function LocalActivitiesCard({
             value={city}
             onValueChange={(v) => {
               setCity(v);
+              setResolvedRegion(null);
               setRemoteSuggestions(null);
             }}
-            placeholder="Votre ville ou commune (ex: Namur, Bruxelles, Lyon...)"
+            placeholder="Votre ville ou commune (ex: Jodoigne, Namur, Lyon...)"
             aria-label="Ville pour trouver des marches ADEPS et activités"
             className="w-full min-h-[40px] rounded-xl border border-slate-700 bg-slate-900/90 pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
           />
@@ -207,7 +244,14 @@ export function LocalActivitiesCard({
             type="button"
             onClick={() => {
               setMode(tab.id);
-              setRemoteSuggestions(null);
+              if (
+                remoteSuggestions &&
+                tab.id !== "all" &&
+                !remoteSuggestions.some((item) => item.category === tab.id) &&
+                (city.trim() || coords)
+              ) {
+                void runLocalSearch(undefined, tab.id);
+              }
             }}
             className={`shrink-0 rounded-xl px-3 py-1.5 text-[11px] font-bold transition ${
               mode === tab.id
@@ -221,7 +265,7 @@ export function LocalActivitiesCard({
       </div>
 
       {statusNotice && (
-        <p className="text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-400/25 rounded-xl px-3 py-2">
+        <p className="text-[11px] text-emerald-200 bg-emerald-500/10 border border-emerald-400/25 rounded-xl px-3 py-2">
           {statusNotice}
         </p>
       )}
@@ -233,7 +277,7 @@ export function LocalActivitiesCard({
             key={item.id}
             className="rounded-2xl border border-slate-800 bg-slate-900/80 p-3 flex flex-col justify-between gap-2.5"
           >
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-1.5 text-[10px]">
                 <span className="rounded-full bg-emerald-500/15 border border-emerald-400/30 px-2 py-0.5 font-bold text-emerald-300">
                   {item.category === "adeps"
@@ -250,6 +294,12 @@ export function LocalActivitiesCard({
               <h4 className="text-xs font-extrabold text-white leading-snug">
                 {item.title}
               </h4>
+
+              <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-200/95">
+                <MapPin className="h-3 w-3 shrink-0 text-amber-300" />
+                <span>{item.locationLabel}</span>
+              </p>
+
               <p className="text-[11px] text-slate-400 leading-relaxed">
                 {item.descriptionFr}
               </p>
@@ -285,10 +335,10 @@ export function LocalActivitiesCard({
         ))}
       </div>
 
-      {sources.length > 0 && (
+      {uniqueSources.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px] text-slate-400">
           <span>Sources :</span>
-          {sources.map((s) => (
+          {uniqueSources.map((s) => (
             <a
               key={s.url}
               href={s.url}

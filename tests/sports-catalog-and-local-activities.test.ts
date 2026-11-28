@@ -66,9 +66,17 @@ describe("Catalogue 32 sports, charge multi-séances & module local Google Maps/
     expect(mission.distanceKm).toBe(5);
     expect(mission.walkMinutes).toBeGreaterThanOrEqual(50);
 
-    const mapsUrl = buildGoogleMapsSearchUrl("Marche ADEPS Point Vert", { city: "Namur" });
+    const mapsUrl = buildGoogleMapsSearchUrl("Marche ADEPS", { city: "Namur" });
     expect(mapsUrl).toContain("https://www.google.com/maps/search/");
     expect(mapsUrl).toContain("Namur");
+    expect(mapsUrl).not.toContain("near");
+
+    const coordsOnlyUrl = buildGoogleMapsSearchUrl("sentier randonnee", {
+      lat: 50.6837,
+      lng: 4.836,
+    });
+    expect(coordsOnlyUrl).toContain("/@50.68370,4.83600,13z");
+    expect(coordsOnlyUrl).not.toContain("near");
 
     const calUrl = buildGoogleCalendarEventUrl({
       title: "Séance Boxe Thaï",
@@ -79,6 +87,14 @@ describe("Catalogue 32 sports, charge multi-séances & module local Google Maps/
     });
     expect(calUrl).toContain("https://calendar.google.com/calendar/render");
     expect(calUrl).toContain("TEMPLATE");
+
+    const walkingOnly = buildFallbackLocalSuggestions({
+      city: "Jodoigne",
+      remainingSteps: 5000,
+      favoriteSportsLabels: ["Marche ADEPS & Randonnée"],
+      mode: "all",
+    });
+    expect(walkingOnly.some((x) => /Club & entraînement Marche ADEPS/i.test(x.title))).toBe(false);
 
     const local = buildFallbackLocalSuggestions({
       city: "Namur",
