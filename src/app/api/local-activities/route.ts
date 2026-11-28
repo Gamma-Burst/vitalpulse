@@ -188,7 +188,7 @@ export async function POST(req: NextRequest) {
       ? `${effectiveCity.toLowerCase()}::${geo.postalCode || ""}`
       : `${lat!.toFixed(2)},${lng!.toFixed(2)}`;
     const sportsKey = favoriteSportsLabels.join("|").toLowerCase();
-    const cacheKey = `v2::${getIsoWeekKey()}::${locKey}::${mode}::${sportsKey}`;
+    const cacheKey = `v3::${getIsoWeekKey()}::${locKey}::${mode}::${sportsKey}`;
 
     const cached = LOCAL_CACHE.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
@@ -290,7 +290,25 @@ export async function POST(req: NextRequest) {
             String(r.mapsQuery ?? "")
               .replace(/\bnear\s+[-0-9.,\s]+/gi, "")
               .replace(/\bautour de moi\b/gi, "")
-              .trim() || `${title} ${locationLabel}`;
+              .trim() || locationLabel.replace(/\s*·\s*/g, ", ");
+
+          // Évite de concaténer la commune GPS (ex: Glimes) si le lieu trouvé indique déjà sa propre ville/code postal (ex: Perwez 1360)
+          const hasOwnPlaceContext =
+            /\b\d{4,5}\b/.test(rawMapsQuery) ||
+            rawMapsQuery.includes(",") ||
+            !effectiveCity ||
+            rawMapsQuery.toLowerCase() !== rawMapsQuery.replace(/\s+/g, "").toLowerCase() ||
+            locationLabel.toLowerCase().includes(rawMapsQuery.toLowerCase());
+          const mapsCountryHint =
+            geo.country && !rawMapsQuery.toLowerCase().includes(geo.country.toLowerCase())
+              ? geo.country
+              : undefined;
+          const normalizedQuery =
+            /\b\d{4,5}\b/.test(rawMapsQuery) || rawMapsQuery.includes(",")
+              ? rawMapsQuery
+              : rawMapsQuery.toLowerCase() === effectiveCity?.toLowerCase() || !hasOwnPlaceContext
+                ? rawMapsQuery
+                : `${rawMapsQuery}${mapsCountryHint ? `, ${mapsCountryHint}` : ""}`;
 
           normalized.push({
             id: `gem-loc-${i}-${cat}`,
@@ -303,8 +321,14 @@ export async function POST(req: NextRequest) {
             ...(scheduleFr ? { scheduleFr } : {}),
             descriptionFr,
             googleMapsUrl: buildGoogleMapsPlaceOrCoordsUrl({
-              placeQuery: rawMapsQuery,
-              city: effectiveCity || locationLabel,
+              placeQuery: normalizedQuery,
+              city:
+                /\b\d{4,5}\b/.test(normalizedQuery) ||
+                normalizedQuery.includes(",") ||
+                (effectiveCity &&
+                  !locationLabel.toLowerCase().includes(effectiveCity.toLowerCase()))
+                  ? undefined
+                  : effectiveCity,
               lat,
               lng,
             }),
