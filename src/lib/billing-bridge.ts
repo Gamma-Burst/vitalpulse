@@ -4,6 +4,7 @@ import { SubscriptionState, SubscriptionTier } from "@/types/vitalpulse";
 export const FREE_DAILY_FW_AI_LIMIT = 5;
 export const FREE_DISCOVERY_VISION_SCANS = 5;
 export const FREE_DAILY_VISION_SCAN_LIMIT = FREE_DISCOVERY_VISION_SCANS;
+export const FREE_DISCOVERY_VOICE_AUTOFILLS = 3;
 export const FW_PLUS_DAILY_SOFT_CAP = 80;
 
 export const FREE_DAILY_WEB_SEARCH_LIMIT = 1;
@@ -36,7 +37,7 @@ export const FOLLOWEIGHT_PLANS: FolloWeightPlanSpec[] = [
       "Tendance du poids (courbe lissée), besoins estimés & déficit scientifique",
       "44 exercices & 10 sports + ravitaillement ISSN + montres connectées",
       "Analyse bilan sanguin déterministe + Lexique Santé (?)",
-      "5 questions Coach FW AI / jour + Pack découverte de 5 scans photo IA offerts",
+      "5 questions Coach FW AI / jour + Pack découverte : 5 scans photo IA + 3 remplissages vocaux IA offerts",
     ],
   },
   {
@@ -48,6 +49,7 @@ export const FOLLOWEIGHT_PLANS: FolloWeightPlanSpec[] = [
     channelFr: "Google Play / Web",
     recommended: true,
     highlightsFr: [
+      "Journal Vocal Auto-Rempli IA : parlez normalement, l'IA remplit repas, eau, poids, sport, pas & pilulier en 1 clic",
       "Coach FW AI jusqu'à 80 analyses IA/j (quota partagé avec scans photo repas, frigo, bilans & captures montres)",
       "Recherche Web scientifique & marques temps réel (usage raisonnable 5/j · 30/mois)",
       "Scans photo repas & frigo (inclus dans le quota de 80 analyses IA/j) avec historique comparatif",
@@ -64,6 +66,7 @@ export const FOLLOWEIGHT_PLANS: FolloWeightPlanSpec[] = [
     subPriceLabelFr: "Sans engagement · Résiliable à tout moment",
     channelFr: "Google Play / Web",
     highlightsFr: [
+      "Journal Vocal Auto-Rempli IA : parlez normalement, l'IA remplit repas, eau, poids, sport, pas & pilulier en 1 clic",
       "Tout FolloWeight Plus (FW AI, photos & scan caméra EAN + magasin, multi-bilans)",
       "Idéal pour tester sur 1 à 2 mois avant de basculer sur l'annuel",
     ],
@@ -76,7 +79,7 @@ export const FOLLOWEIGHT_PLANS: FolloWeightPlanSpec[] = [
     subPriceLabelFr: "Soit ~1,17 € / mois sur 5 ans · Licence portable Web + App",
     channelFr: "followeight.com (Stripe Web Checkout)",
     highlightsFr: [
-      "Accès FW+ complet pendant 5 ans sur followeight.com et Android (clé portable)",
+      "Accès FW+ complet pendant 5 ans sur followeight.com et Android (clé portable), dont Journal Vocal Auto-Rempli IA",
       "Aucun renouvellement mensuel : accès garanti 60 mois",
       "Accès prioritaire aux futures intégrations & exports médecin",
     ],
@@ -124,6 +127,8 @@ export function createDefaultSubscriptionState(todayKey: string): SubscriptionSt
     fwAiMessagesUsedToday: 0,
     visionScansUsedToday: 0,
     totalFreeVisionScansUsed: 0,
+    voiceAutofillsUsedToday: 0,
+    totalFreeVoiceAutofillsUsed: 0,
     dailyWebSearchDateKey: todayKey,
     dailyWebSearchCount: 0,
   };
@@ -180,6 +185,11 @@ export function normalizeSubscriptionForToday(
     Number.isFinite(raw.totalFreeVisionScansUsed)
       ? Math.max(0, Math.round(raw.totalFreeVisionScansUsed))
       : Math.max(0, Math.round(Number(raw?.visionScansUsedToday) || 0));
+  const totalFreeVoiceAutofillsUsed =
+    typeof raw?.totalFreeVoiceAutofillsUsed === "number" &&
+    Number.isFinite(raw.totalFreeVoiceAutofillsUsed)
+      ? Math.max(0, Math.round(raw.totalFreeVoiceAutofillsUsed))
+      : Math.max(0, Math.round(Number(raw?.voiceAutofillsUsedToday) || 0));
 
   return {
     tier,
@@ -194,6 +204,10 @@ export function normalizeSubscriptionForToday(
       ? Math.max(0, Math.round(Number(raw?.visionScansUsedToday) || 0))
       : 0,
     totalFreeVisionScansUsed,
+    voiceAutofillsUsedToday: sameDay
+      ? Math.max(0, Math.round(Number(raw?.voiceAutofillsUsedToday) || 0))
+      : 0,
+    totalFreeVoiceAutofillsUsed,
     dailyWebSearchDateKey: todayKey,
     dailyWebSearchCount: sameWebDay
       ? Math.max(0, Math.round(Number(raw?.dailyWebSearchCount) || 0))
@@ -338,6 +352,49 @@ export function recordVisionScanUsage(
     totalFreeVisionScansUsed: plus
       ? norm.totalFreeVisionScansUsed ?? 0
       : (norm.totalFreeVisionScansUsed ?? 0) + 1,
+  };
+}
+
+export function canUseVoiceAutofill(
+  sub: SubscriptionState,
+  todayKey: string,
+  nowMs: number = Date.now()
+): {
+  allowed: boolean;
+  remaining: number;
+  limit: number;
+  isPlus: boolean;
+  isDiscoveryPack: boolean;
+} {
+  const norm = normalizeSubscriptionForToday(sub, todayKey, nowMs);
+  const plus = isFwPlusActive(norm, nowMs);
+  const limit = plus ? FW_PLUS_DAILY_SOFT_CAP : FREE_DISCOVERY_VOICE_AUTOFILLS;
+  const used = plus
+    ? norm.voiceAutofillsUsedToday ?? 0
+    : norm.totalFreeVoiceAutofillsUsed ?? 0;
+  const remaining = Math.max(0, limit - used);
+  return {
+    allowed: used < limit,
+    remaining,
+    limit,
+    isPlus: plus,
+    isDiscoveryPack: !plus,
+  };
+}
+
+export function recordVoiceAutofillUsage(
+  sub: SubscriptionState,
+  todayKey: string,
+  nowMs: number = Date.now()
+): SubscriptionState {
+  const norm = normalizeSubscriptionForToday(sub, todayKey, nowMs);
+  const plus = isFwPlusActive(norm, nowMs);
+  return {
+    ...norm,
+    voiceAutofillsUsedToday: (norm.voiceAutofillsUsedToday ?? 0) + 1,
+    totalFreeVoiceAutofillsUsed: plus
+      ? norm.totalFreeVoiceAutofillsUsed ?? 0
+      : (norm.totalFreeVoiceAutofillsUsed ?? 0) + 1,
   };
 }
 

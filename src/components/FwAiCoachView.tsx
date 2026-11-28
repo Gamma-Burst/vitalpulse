@@ -86,6 +86,7 @@ interface FwAiCoachViewProps {
   ) => void;
   onClearConversation: () => void;
   onOpenSubscriptionModal: (reason?: string) => void;
+  onOpenVoiceAutofill?: () => void;
 }
 
 const FREE_LIMIT_LABEL = 5;
@@ -141,6 +142,7 @@ export function FwAiCoachView({
   onAppendMessages,
   onClearConversation,
   onOpenSubscriptionModal,
+  onOpenVoiceAutofill,
 }: FwAiCoachViewProps) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -595,6 +597,16 @@ export function FwAiCoachView({
                   <Trash2 className="h-3 w-3" />
                   Nouveau
                 </button>
+                {onOpenVoiceAutofill && (
+                  <button
+                    type="button"
+                    onClick={onOpenVoiceAutofill}
+                    className="inline-flex items-center gap-1 rounded-full border border-cyan-400/45 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-bold text-cyan-200 hover:bg-cyan-500/25"
+                  >
+                    <Mic className="h-3 w-3" />
+                    Remplir par la voix (FW+)
+                  </button>
+                )}
               </div>
             </div>
           </div>

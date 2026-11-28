@@ -653,6 +653,8 @@ export interface SubscriptionState {
   fwAiMessagesUsedToday: number;
   visionScansUsedToday: number;
   totalFreeVisionScansUsed?: number;
+  voiceAutofillsUsedToday?: number;
+  totalFreeVoiceAutofillsUsed?: number;
   dailyWebSearchDateKey?: string;
   dailyWebSearchCount?: number;
   licenseToken?: string;

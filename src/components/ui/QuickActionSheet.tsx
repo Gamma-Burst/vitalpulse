@@ -9,6 +9,7 @@ import {
   Droplets,
   Footprints,
   HelpCircle,
+  Mic,
   Palette,
   Refrigerator,
   Scale,
@@ -38,6 +39,7 @@ export interface QuickActionSheetProps {
   onOpenMedical?: () => void;
   onOpenGlossary?: () => void;
   onOpenTheme?: () => void;
+  onOpenVoiceAutofill?: () => void;
   waterTodayMl: number;
 }
 
@@ -58,6 +60,7 @@ export function QuickActionSheet({
   onOpenMedical,
   onOpenGlossary,
   onOpenTheme,
+  onOpenVoiceAutofill,
   waterTodayMl,
 }: QuickActionSheetProps) {
   const [showMoreTools, setShowMoreTools] = useState(false);
@@ -195,6 +198,19 @@ export function QuickActionSheet({
             run: () => {
               onClose();
               onOpenFwAi();
+            },
+          },
+        ]
+      : []),
+    ...(onOpenVoiceAutofill
+      ? [
+          {
+            id: "voice_autofill",
+            title: "Vocal IA (FW+)",
+            icon: Mic,
+            run: () => {
+              onClose();
+              onOpenVoiceAutofill();
             },
           },
         ]

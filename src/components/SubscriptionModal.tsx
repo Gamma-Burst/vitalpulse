@@ -14,8 +14,10 @@ import {
 import { SubscriptionState, SubscriptionTier } from "@/types/vitalpulse";
 import {
   canRunVisionScan,
+  canUseVoiceAutofill,
   FREE_DAILY_FW_AI_LIMIT,
   FREE_DISCOVERY_VISION_SCANS,
+  FREE_DISCOVERY_VOICE_AUTOFILLS,
   getPlansForPlatform,
   isFwPlusActive,
   isNativeAndroidStoreBuild,
@@ -96,6 +98,10 @@ export function SubscriptionModal({
     subscription.dailyAiDateKey === todayKey ? subscription.visionScansUsedToday : 0;
   const visionQuota = useMemo(
     () => canRunVisionScan(subscription, todayKey),
+    [subscription, todayKey]
+  );
+  const voiceQuota = useMemo(
+    () => canUseVoiceAutofill(subscription, todayKey),
     [subscription, todayKey]
   );
 
@@ -289,12 +295,13 @@ export function SubscriptionModal({
               <p className="text-xs text-slate-300">
                 {plusActive ? (
                   <>
-                    Aujourd&apos;hui : {aiUsed}/80 questions FW AI · {visionUsed}/80 scans photo IA
+                    Aujourd&apos;hui : {aiUsed}/80 questions FW AI · {visionUsed}/80 scans photo IA · Journal Vocal IA actif (FW+)
                   </>
                 ) : (
                   <>
                     Aujourd&apos;hui : {aiUsed}/{FREE_DAILY_FW_AI_LIMIT} questions FW AI · Pack découverte :{" "}
-                    {visionQuota.remaining}/{FREE_DISCOVERY_VISION_SCANS} scans photo IA
+                    {visionQuota.remaining}/{FREE_DISCOVERY_VISION_SCANS} scans photo ·{" "}
+                    {voiceQuota.remaining}/{FREE_DISCOVERY_VOICE_AUTOFILLS} saisies vocales IA
                   </>
                 )}
               </p>

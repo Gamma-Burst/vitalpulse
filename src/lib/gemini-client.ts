@@ -13,6 +13,7 @@ export interface GeminiJsonCallOptions {
   userPrompt: string;
   history?: GeminiHistoryMessage[];
   imageDataUrl?: string;
+  audioDataUrl?: string;
   temperature?: number;
   maxOutputTokens?: number;
   timeoutMs?: number;
@@ -65,6 +66,29 @@ export function parseRasterDataUrl(
     mimeType: rawMime === "image/jpg" ? "image/jpeg" : rawMime,
     data: match[2],
   };
+}
+
+/**
+ * Extrait le mime-type et la charge Base64 brute d'un Data URL audio (Safari/iOS MediaRecorder).
+ */
+export function parseAudioDataUrl(
+  dataUrl?: string
+): { mimeType: string; data: string } | null {
+  if (!dataUrl || typeof dataUrl !== "string") return null;
+  const match = dataUrl.match(
+    /^data:(audio\/(?:webm|mp4|mpeg|mp3|ogg|wav|aac|x-m4a))(?:;[^;,]*)?;base64,(.+)$/i
+  );
+  if (!match) return null;
+  const rawMime = match[1].toLowerCase();
+  const data = match[2];
+  if (!data || data.length > 6_500_000) return null;
+  const mimeType =
+    rawMime === "audio/mp3"
+      ? "audio/mpeg"
+      : rawMime === "audio/x-m4a"
+        ? "audio/mp4"
+        : rawMime;
+  return { mimeType, data };
 }
 
 /**
@@ -137,7 +161,8 @@ export function extractGeminiGroundingSources(
 function buildGeminiContents(
   userPrompt: string,
   history?: GeminiHistoryMessage[],
-  imageDataUrl?: string
+  imageDataUrl?: string,
+  audioDataUrl?: string
 ) {
   const contents: Array<{
     role: "user" | "model";
@@ -161,6 +186,15 @@ function buildGeminiContents(
       inlineData: {
         mimeType: parsedImg.mimeType,
         data: parsedImg.data,
+      },
+    });
+  }
+  const parsedAudio = parseAudioDataUrl(audioDataUrl);
+  if (parsedAudio) {
+    userParts.push({
+      inlineData: {
+        mimeType: parsedAudio.mimeType,
+        data: parsedAudio.data,
       },
     });
   }
@@ -202,7 +236,12 @@ export async function callGeminiJson(
       systemInstruction: {
         parts: [{ text: opts.systemPrompt }],
       },
-      contents: buildGeminiContents(opts.userPrompt, opts.history, opts.imageDataUrl),
+      contents: buildGeminiContents(
+        opts.userPrompt,
+        opts.history,
+        opts.imageDataUrl,
+        opts.audioDataUrl
+      ),
       generationConfig: {
         temperature: opts.temperature ?? 0.2,
         responseMimeType: "application/json",

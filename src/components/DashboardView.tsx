@@ -13,6 +13,7 @@ import {
   FlaskConical,
   HeartPulse,
   Image as ImageIcon,
+  Mic,
   PauseCircle,
   PenLine,
   Pill,
@@ -220,6 +221,7 @@ export interface DashboardViewProps {
   onOpenWrittenMeal?: () => void;
   onOpenPhotoMeal?: () => void;
   onOpenQuickWeight?: () => void;
+  onOpenVoiceAutofill?: () => void;
 }
 
 type WrittenEstimatePayload = Omit<
@@ -357,6 +359,7 @@ export function DashboardView({
   onOpenWrittenMeal,
   onOpenPhotoMeal,
   onOpenQuickWeight,
+  onOpenVoiceAutofill,
 }: DashboardViewProps) {
   const shouldReduceMotion = useReducedMotion();
   const [sheet, setSheet] = useState<ActiveSheetKind>(null);
@@ -818,7 +821,24 @@ export function DashboardView({
             Bonjour <strong className="text-[var(--vp-text)]">{profile.name}</strong>
           </p>
 
-          <div className="flex flex-wrap shrink-0 items-center gap-2">
+          <div className="flex max-w-full flex-wrap items-center gap-2">
+            {onOpenVoiceAutofill && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerLightHaptic();
+                  onOpenVoiceAutofill();
+                }}
+                aria-label="Ouvrir le Journal Vocal IA"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-2xl border-2 border-cyan-400/55 bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 px-3 py-1.5 text-xs font-extrabold text-[var(--vp-text)] shadow-sm transition hover:border-cyan-300 active:scale-[0.98]"
+              >
+                <Mic className="h-4 w-4 shrink-0 text-cyan-300" />
+                <span className="whitespace-nowrap">Vocal IA</span>
+                <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black text-amber-200">
+                  FW+
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onNavigateTab("fw_ai")}

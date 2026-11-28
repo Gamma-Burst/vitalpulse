@@ -94,11 +94,18 @@ import {
 import { FolloWeightLogo } from "@/components/ui/FolloWeightLogo";
 import { FwAiCoachView } from "@/components/FwAiCoachView";
 import { SubscriptionModal } from "@/components/SubscriptionModal";
+import { VoiceAutofillSheet } from "@/components/VoiceAutofillSheet";
+import {
+  buildMealEntryFromVoiceAction,
+  buildWorkoutSessionFromVoiceAction,
+  type VoiceAutofillAction,
+} from "@/lib/voice-autofill-engine";
 import {
   activatePlanTier,
   isFwPlusActive,
   recordFwAiMessageUsage,
   recordVisionScanUsage,
+  recordVoiceAutofillUsage,
   recordWebSearchUsage,
   startSevenDayFreeTrial,
   verifyWebCheckoutSession,
@@ -286,6 +293,7 @@ export default function VitalPulseApp() {
   const dispatchedGoalAlertKeysRef = useRef<Set<string>>(new Set());
   const [subscriptionOpen, setSubscriptionOpen] = useState(false);
   const [subscriptionReasonFr, setSubscriptionReasonFr] = useState<string | null>(null);
+  const [voiceAutofillOpen, setVoiceAutofillOpen] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const savedNoticeTimerRef = useRef<number | null>(null);
   const tabScrollPositionsRef = useRef<Partial<Record<TabId, number>>>({});
@@ -956,6 +964,166 @@ export default function VitalPulseApp() {
       ...prev,
       medications: (prev.medications ?? []).filter((m) => m.id !== medId),
     }));
+  }
+
+  function handleApplyVoiceAutofillActions(actions: VoiceAutofillAction[]) {
+    if (actions.length === 0) return;
+    commitState((prev) => {
+      let nextMeals = prev.meals;
+      let nextWaters = prev.waters;
+      let nextWeights = prev.weights;
+      let nextMeasurements = prev.measurements;
+      let nextProfile = prev.profile;
+      let nextSteps = prev.steps;
+      let nextWorkouts = prev.workouts;
+      let nextMeds = prev.medications ?? [];
+      let nextFasting = prev.fasting;
+
+      for (const act of actions) {
+        if (act.kind === "meal") {
+          nextMeals = [buildMealEntryFromVoiceAction(act, todayKey), ...nextMeals];
+        } else if (act.kind === "water") {
+          const cur = nextWaters.find((w) => w.dateKey === todayKey)?.milliliters ?? 0;
+          const updatedMl =
+            act.mode === "set"
+              ? Math.max(0, Math.min(10000, act.milliliters))
+              : Math.max(0, Math.min(10000, cur + act.milliliters));
+          const exists = nextWaters.some((w) => w.dateKey === todayKey);
+          nextWaters = exists
+            ? nextWaters.map((w) =>
+                w.dateKey === todayKey ? { ...w, milliliters: updatedMl } : w
+              )
+            : [...nextWaters, { dateKey: todayKey, milliliters: updatedMl }];
+        } else if (act.kind === "weight") {
+          const safeKg = roundToDecimals(act.weightKg, 2);
+          const safeWaist =
+            act.waistCm !== undefined ? roundToDecimals(act.waistCm, 1) : undefined;
+          const nowIso = new Date().toISOString();
+          nextProfile = sanitizeUserProfile({
+            ...nextProfile,
+            weightKg: safeKg,
+            waistCm: safeWaist ?? nextProfile.waistCm,
+          });
+          nextWeights = [
+            ...nextWeights,
+            {
+              id: `wt-voice-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+              dateKey: todayKey,
+              timestamp: nowIso,
+              weightKg: safeKg,
+              waistCm: safeWaist,
+              note: "Ajout vocal IA",
+            },
+          ];
+          nextMeasurements = [
+            ...nextMeasurements,
+            {
+              id: `bm-voice-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+              dateKey: todayKey,
+              createdAt: nowIso,
+              weightKg: safeKg,
+              waistCm: safeWaist,
+              note: "Ajout vocal IA",
+            },
+          ];
+        } else if (act.kind === "steps") {
+          const curSteps = nextSteps.find((s) => s.dateKey === todayKey)?.steps ?? 0;
+          const updatedSteps =
+            act.mode === "add"
+              ? Math.max(0, Math.min(100000, curSteps + act.steps))
+              : Math.max(0, Math.min(100000, act.steps));
+          const exists = nextSteps.some((s) => s.dateKey === todayKey);
+          nextSteps = exists
+            ? nextSteps.map((s) =>
+                s.dateKey === todayKey
+                  ? {
+                      ...s,
+                      steps: updatedSteps,
+                      source: "manual",
+                      updatedAt: new Date().toISOString(),
+                    }
+                  : s
+              )
+            : [
+                ...nextSteps,
+                {
+                  dateKey: todayKey,
+                  steps: updatedSteps,
+                  source: "manual",
+                  updatedAt: new Date().toISOString(),
+                },
+              ];
+        } else if (act.kind === "workout") {
+          nextWorkouts = [
+            buildWorkoutSessionFromVoiceAction(act, todayKey),
+            ...nextWorkouts,
+          ];
+        } else if (act.kind === "medication_toggle") {
+          if (act.matchedMedicationId) {
+            nextMeds = nextMeds.map((m) => {
+              if (m.id !== act.matchedMedicationId) return m;
+              if (m.takenDates.includes(todayKey)) return m;
+              return toggleMedicationTakenOnDate(m, todayKey);
+            });
+          } else {
+            const cleanHint = act.nameHint.trim();
+            if (cleanHint) {
+              const newMed: import("@/types/vitalpulse").MedicationReminder = {
+                id: `med-voice-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                name: cleanHint.charAt(0).toUpperCase() + cleanHint.slice(1),
+                category: act.category ?? "supplement",
+                frequency: "daily",
+                slot: "morning",
+                reminderTime: "08:00",
+                reminderEnabled: true,
+                active: true,
+                takenDates: [todayKey],
+                createdAt: new Date().toISOString(),
+              };
+              nextMeds = [newMed, ...nextMeds].slice(0, 30);
+            }
+          }
+        } else if (act.kind === "fasting") {
+          if (act.action === "start_fast") {
+            nextFasting = {
+              ...nextFasting,
+              activeStartIso: new Date().toISOString(),
+              plannedStartIso: null,
+              dayOverride: null,
+            };
+          } else if (act.action === "end_fast") {
+            nextFasting = {
+              ...nextFasting,
+              activeStartIso: null,
+              eatingWindowStartIso: new Date().toISOString(),
+            };
+          } else if (act.action === "day_off") {
+            nextFasting = {
+              ...nextFasting,
+              activeStartIso: null,
+              dayOverride: { dateKey: todayKey, mode: "day_off" },
+            };
+          }
+        }
+      }
+
+      return {
+        ...prev,
+        profile: nextProfile,
+        meals: nextMeals,
+        waters: nextWaters,
+        weights: nextWeights,
+        measurements: nextMeasurements,
+        steps: nextSteps,
+        workouts: nextWorkouts,
+        medications: nextMeds,
+        fasting: nextFasting,
+      };
+    });
+
+    notifySavedAndScrollHome(
+      `Journal Vocal enregistré : ${actions.length} élément${actions.length > 1 ? "s" : ""} mis à jour !`
+    );
   }
 
   function handleOnboardingCompleteFresh(payload: {
@@ -1696,6 +1864,7 @@ export default function VitalPulseApp() {
                   navigateToTab("scanner");
                 }}
                 onOpenQuickWeight={() => setQuickWeightOpen(true)}
+                onOpenVoiceAutofill={() => setVoiceAutofillOpen(true)}
               />
             )}
 
@@ -2020,6 +2189,7 @@ export default function VitalPulseApp() {
                   setSubscriptionReasonFr(reason ?? null);
                   setSubscriptionOpen(true);
                 }}
+                onOpenVoiceAutofill={() => setVoiceAutofillOpen(true)}
               />
                 )}
               </motion.div>
@@ -2155,6 +2325,7 @@ export default function VitalPulseApp() {
           onOpenMedical={() => navigateToTab("medical")}
           onOpenGlossary={() => openGlossaryCatalog()}
           onOpenTheme={() => setThemeColorOpen(true)}
+          onOpenVoiceAutofill={() => setVoiceAutofillOpen(true)}
           waterTodayMl={todayBalance.waterMl}
         />
 
@@ -2332,6 +2503,28 @@ export default function VitalPulseApp() {
               subscription: nextSub,
             }))
           }
+        />
+
+        <VoiceAutofillSheet
+          open={voiceAutofillOpen}
+          onClose={() => setVoiceAutofillOpen(false)}
+          profile={state.profile}
+          isMinor={anthro.minorSafetyLock}
+          medications={state.medications ?? []}
+          subscription={state.subscription}
+          todayKey={todayKey}
+          onApplyActions={(actions) => handleApplyVoiceAutofillActions(actions)}
+          onRecordVoiceUsage={() =>
+            commitState((prev) => ({
+              ...prev,
+              subscription: recordVoiceAutofillUsage(prev.subscription, todayKey),
+            }))
+          }
+          onOpenSubscriptionModal={(reason) => {
+            setVoiceAutofillOpen(false);
+            setSubscriptionReasonFr(reason ?? null);
+            setSubscriptionOpen(true);
+          }}
         />
 
         <GlossaryPortalHost />
