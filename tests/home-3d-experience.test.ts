@@ -13,11 +13,8 @@ describe("Home 3D Tripo GLBs, GSAP Tilt & WebGL Aurora Helpers", () => {
     expect(entries).toHaveLength(6);
 
     for (const spec of entries) {
-      const absPath = path.join(
-        process.cwd(),
-        "public",
-        spec.modelUrl.replace(/^\//, "")
-      );
+      const cleanRelPath = spec.modelUrl.split("?")[0].replace(/^\//, "");
+      const absPath = path.join(process.cwd(), "public", cleanRelPath);
       expect(fs.existsSync(absPath)).toBe(true);
       const stat = fs.statSync(absPath);
       expect(stat.size).toBeGreaterThan(10_000);

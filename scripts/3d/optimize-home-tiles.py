@@ -8,6 +8,7 @@ Usage:
 
 import json
 import math
+import sys
 from pathlib import Path
 import bpy
 from mathutils import Euler, Vector
@@ -91,7 +92,7 @@ def bbox_world(meshes):
     return min(xs), max(xs), min(ys), max(ys), min(zs), max(zs)
 
 
-def render_qa_preview(tile_id: str, out_png: Path):
+def render_qa_preview(tile_id: str, out_png: Path, cam_loc=(0.65, -2.55, 0.45)):
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE"
     scene.render.resolution_x = 320
@@ -99,6 +100,10 @@ def render_qa_preview(tile_id: str, out_png: Path):
     scene.render.film_transparent = True
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
+
+    for obj in list(scene.objects):
+        if obj.type in ("LIGHT", "CAMERA"):
+            bpy.data.objects.remove(obj, do_unlink=True)
 
     key_data = bpy.data.lights.new("QAKey", type="SUN")
     key_data.energy = 3.2
@@ -110,13 +115,13 @@ def render_qa_preview(tile_id: str, out_png: Path):
     fill_data.energy = 95.0
     fill_obj = bpy.data.objects.new("QAFill", fill_data)
     scene.collection.objects.link(fill_obj)
-    fill_obj.location = (1.6, -2.0, 0.9)
+    fill_obj.location = (cam_loc[0] * 1.4, cam_loc[1] * 0.85, 0.9)
 
     cam_data = bpy.data.cameras.new("QACam")
     cam_data.lens = 48
     cam_obj = bpy.data.objects.new("QACam", cam_data)
     scene.collection.objects.link(cam_obj)
-    cam_obj.location = (0.65, -2.55, 0.45)
+    cam_obj.location = cam_loc
     direction = Vector((0.0, 0.0, 0.0)) - cam_obj.location
     cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
     scene.camera = cam_obj
@@ -198,8 +203,10 @@ def process_tile(tile_id: str):
     )
 
     qa_png = QA_DIR / f"tile-{tile_id}.png"
+    qa_back_png = QA_DIR / f"tile-{tile_id}-back.png"
     QA_DIR.mkdir(parents=True, exist_ok=True)
-    render_qa_preview(tile_id, qa_png)
+    render_qa_preview(tile_id, qa_png, cam_loc=(0.65, -2.55, 0.45))
+    render_qa_preview(tile_id, qa_back_png, cam_loc=(-0.75, 2.45, 0.45))
 
     return {
         "tileId": tile_id,
@@ -208,12 +215,15 @@ def process_tile(tile_id: str):
         "glbBytes": out_glb.stat().st_size,
         "outGlb": str(out_glb),
         "qaPng": str(qa_png),
+        "qaBackPng": str(qa_back_png),
     }
 
 
 def main():
+    extra_args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    selected_ids = [t for t in TILE_IDS if not extra_args or t in extra_args]
     audit = []
-    for tid in TILE_IDS:
+    for tid in selected_ids:
         info = process_tile(tid)
         print(
             f"[HOME-3D] {tid}: {info['trisBefore']} -> {info['trisAfter']} tris | {info['glbBytes'] / 1024:.1f} KB"
