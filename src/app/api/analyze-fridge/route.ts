@@ -3,6 +3,11 @@ import {
   isTierEntitledToPaidQuota,
   verifyEntitlementToken,
 } from "@/lib/billing-server";
+import {
+  callGeminiJson,
+  getGeminiApiKey,
+  parseGeminiJsonSafe,
+} from "@/lib/gemini-client";
 import { FridgeIngredient, StepByStepRecipe } from "@/types/vitalpulse";
 
 export const runtime = "nodejs";
@@ -256,6 +261,7 @@ export async function POST(req: NextRequest) {
     const specialMode = String(body.specialMode || "standard");
     const primaryGoal = String(body.primaryGoal || "fat_loss");
 
+    const geminiKey = getGeminiApiKey();
     const apiKey = process.env.OPENAI_API_KEY;
     const model = process.env.OPENAI_VISION_MODEL || "gpt-4o-mini";
 
@@ -271,102 +277,127 @@ export async function POST(req: NextRequest) {
     const allowCloudVision = allowVisionByClient || hasVerifiedPlusToken;
 
     if (
-      apiKey &&
+      (geminiKey || apiKey) &&
       allowCloudVision &&
       (isRasterImageDataUrl(imageBase64) || userNotes.length >= 4)
     ) {
-      try {
-        const prompt = [
-          `Tu es chef cuisinier nutritionniste. Analyse le contenu du réfrigérateur/placard (image et/ou texte utilisateur).`,
-          `Budget nutritionnel « Ferme ta journée » restant pour l'utilisateur : ~${remainingKcal} kcal, ~${remainingProteinG} g protéines, ~${remainingFiberG} g fibres.`,
-          specialMode === "ketogenic"
-            ? `Temps de préparation+cuisson maximum souhaité : ${maxMinutes} minutes. Mode clinique : ketogenic — IMPÉRATIF CÉTOGÈNE (Keto) : propose 3 recettes à < 10 g de glucides par portion (zéro pain, zéro riz, zéro pâtes, zéro sucre ; privilégie œufs, poissons/viandes, avocat, légumes verts, huile d'olive, fromage).`
-            : specialMode === "high_protein_athlete" || primaryGoal === "muscle_gain" || primaryGoal === "athletic_performance"
-              ? `Temps de préparation+cuisson maximum souhaité : ${maxMinutes} minutes. Objectif sportif / hypertrophie (${primaryGoal}, ${specialMode}) — Privilégie 35–48 g de protéines complètes par assiette (seuil leucine ISSN) + glucides digestes (riz basmati, patate douce, flocons d'avoine) pour la récupération musculaire et le glycogène.`
-              : specialMode === "rebalancing"
-                ? `Temps de préparation+cuisson maximum souhaité : ${maxMinutes} minutes. Mode clinique : rebalancing — Rééquilibrage alimentaire équilibré ANSES NOVA 1-2 (légumes + protéines + féculents complets sans frustration).`
-                : `Temps de préparation+cuisson maximum souhaité : ${maxMinutes} minutes. Mode clinique : ${specialMode} (objectif : ${primaryGoal}).`,
-          userNotes
-            ? `PRÉCISIONS UTILISATEUR SUR CE QU'IL Y A DANS LE FRIGO / ENVIES : "${userNotes}"`
-            : "",
-          `Propose EXACTEMENT 3 recettes saines, réalistes, faciles à faire étape par étape (avec minuteurs en secondes pour les étapes de cuisson), classées pour atteindre l'objectif nutritionnel restant.`,
-          `Réponds STRICTEMENT en JSON valide (français) :`,
-          `{
-            "detectedIngredients": [
-              { "name": "string", "quantityLabel": "string", "urgency": "use_soon" | "fresh" | "pantry", "category": "string" }
-            ],
-            "recipes": [
-              {
-                "id": "string",
-                "title": "string",
-                "prepMinutes": number,
-                "cookMinutes": number,
-                "servings": 1,
-                "caloriesPerServing": number,
-                "macros": { "proteinG": number, "carbsG": number, "fatG": number, "fiberG": number, "sugarG": number, "satFatG": number, "sodiumMg": number },
-                "novaGroup": 1 | 2 | 3,
-                "glycemicLoad": number,
-                "whyItFitsToday": "string",
-                "ingredients": ["string"],
-                "steps": [
-                  { "stepNumber": number, "instruction": "string", "timerSeconds": number | null, "tip": "string | null" }
-                ],
-                "clinicalNote": "string"
-              }
-            ]
-          }`,
-        ]
-          .filter(Boolean)
-          .join("\n");
+      const prompt = [
+        `Tu es chef cuisinier nutritionniste. Analyse le contenu du réfrigérateur/placard (image et/ou texte utilisateur).`,
+        `Budget nutritionnel « Ferme ta journée » restant pour l'utilisateur : ~${remainingKcal} kcal, ~${remainingProteinG} g protéines, ~${remainingFiberG} g fibres.`,
+        specialMode === "ketogenic"
+          ? `Temps de préparation+cuisson maximum souhaité : ${maxMinutes} minutes. Mode clinique : ketogenic — IMPÉRATIF CÉTOGÈNE (Keto) : propose 3 recettes à < 10 g de glucides par portion (zéro pain, zéro riz, zéro pâtes, zéro sucre ; privilégie œufs, poissons/viandes, avocat, légumes verts, huile d'olive, fromage).`
+          : specialMode === "high_protein_athlete" || primaryGoal === "muscle_gain" || primaryGoal === "athletic_performance"
+            ? `Temps de préparation+cuisson maximum souhaité : ${maxMinutes} minutes. Objectif sportif / hypertrophie (${primaryGoal}, ${specialMode}) — Privilégie 35–48 g de protéines complètes par assiette (seuil leucine ISSN) + glucides digestes (riz basmati, patate douce, flocons d'avoine) pour la récupération musculaire et le glycogène.`
+            : specialMode === "rebalancing"
+              ? `Temps de préparation+cuisson maximum souhaité : ${maxMinutes} minutes. Mode clinique : rebalancing — Rééquilibrage alimentaire équilibré ANSES NOVA 1-2 (légumes + protéines + féculents complets sans frustration).`
+              : `Temps de préparation+cuisson maximum souhaité : ${maxMinutes} minutes. Mode clinique : ${specialMode} (objectif : ${primaryGoal}).`,
+        userNotes
+          ? `PRÉCISIONS UTILISATEUR SUR CE QU'IL Y A DANS LE FRIGO / ENVIES : "${userNotes}"`
+          : "",
+        `Propose EXACTEMENT 3 recettes saines, réalistes, faciles à faire étape par étape (avec minuteurs en secondes pour les étapes de cuisson), classées pour atteindre l'objectif nutritionnel restant.`,
+        `Réponds STRICTEMENT en JSON valide (français) :`,
+        `{
+          "detectedIngredients": [
+            { "name": "string", "quantityLabel": "string", "urgency": "use_soon" | "fresh" | "pantry", "category": "string" }
+          ],
+          "recipes": [
+            {
+              "id": "string",
+              "title": "string",
+              "prepMinutes": number,
+              "cookMinutes": number,
+              "servings": 1,
+              "caloriesPerServing": number,
+              "macros": { "proteinG": number, "carbsG": number, "fatG": number, "fiberG": number, "sugarG": number, "satFatG": number, "sodiumMg": number },
+              "novaGroup": 1 | 2 | 3,
+              "glycemicLoad": number,
+              "whyItFitsToday": "string",
+              "ingredients": ["string"],
+              "steps": [
+                { "stepNumber": number, "instruction": "string", "timerSeconds": number | null, "tip": "string | null" }
+              ],
+              "clinicalNote": "string"
+            }
+          ]
+        }`,
+      ]
+        .filter(Boolean)
+        .join("\n");
 
-        const contentParts: Array<Record<string, unknown>> = [{ type: "text", text: prompt }];
-        if (isRasterImageDataUrl(imageBase64)) {
-          contentParts.push({
-            type: "image_url",
-            image_url: { url: imageBase64, detail: "high" },
-          });
-        }
+      const systemPrompt =
+        "Tu es un chef diététicien anti-gaspi. Tes recettes utilisent d'abord les produits frais détectés, évitent les ingrédients ultra-transformés (NOVA 4) et incluent des minuteurs précis.";
 
-        const oaRes = await fetch("https://api.openai.com/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            model,
+      if (geminiKey) {
+        try {
+          const gemRaw = await callGeminiJson({
+            systemPrompt,
+            userPrompt: prompt,
+            imageDataUrl: isRasterImageDataUrl(imageBase64) ? imageBase64 : undefined,
             temperature: 0.35,
-            response_format: { type: "json_object" },
-            messages: [
-              {
-                role: "system",
-                content:
-                  "Tu es un chef diététicien anti-gaspi. Tes recettes utilisent d'abord les produits frais détectés, évitent les ingrédients ultra-transformés (NOVA 4) et incluent des minuteurs précis.",
-              },
-              { role: "user", content: contentParts },
-            ],
-          }),
-          signal: AbortSignal.timeout(25000),
-        });
+            timeoutMs: 22000,
+          });
+          const parsed = gemRaw ? parseGeminiJsonSafe<{ detectedIngredients?: unknown; recipes?: unknown }>(gemRaw) : null;
+          if (parsed && Array.isArray(parsed.recipes) && parsed.recipes.length >= 1) {
+            return NextResponse.json({
+              detectedIngredients: Array.isArray(parsed.detectedIngredients)
+                ? parsed.detectedIngredients
+                : [],
+              recipes: parsed.recipes,
+              provider: "gemini-vision",
+            });
+          }
+        } catch (err) {
+          console.warn("analyze-fridge Gemini fallback to OpenAI:", err);
+        }
+      }
 
-        if (oaRes.ok) {
-          const oaJson = await oaRes.json();
-          const raw = oaJson?.choices?.[0]?.message?.content;
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed.recipes) && parsed.recipes.length >= 1) {
-              return NextResponse.json({
-                detectedIngredients: Array.isArray(parsed.detectedIngredients)
-                  ? parsed.detectedIngredients
-                  : [],
-                recipes: parsed.recipes,
-                provider: "openai-vision",
-              });
+      if (apiKey) {
+        try {
+          const contentParts: Array<Record<string, unknown>> = [{ type: "text", text: prompt }];
+          if (isRasterImageDataUrl(imageBase64)) {
+            contentParts.push({
+              type: "image_url",
+              image_url: { url: imageBase64, detail: "high" },
+            });
+          }
+
+          const oaRes = await fetch("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+              model,
+              temperature: 0.35,
+              response_format: { type: "json_object" },
+              messages: [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: contentParts },
+              ],
+            }),
+            signal: AbortSignal.timeout(25000),
+          });
+
+          if (oaRes.ok) {
+            const oaJson = await oaRes.json();
+            const raw = oaJson?.choices?.[0]?.message?.content;
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (Array.isArray(parsed.recipes) && parsed.recipes.length >= 1) {
+                return NextResponse.json({
+                  detectedIngredients: Array.isArray(parsed.detectedIngredients)
+                    ? parsed.detectedIngredients
+                    : [],
+                  recipes: parsed.recipes,
+                  provider: "openai-vision",
+                });
+              }
             }
           }
+        } catch (err) {
+          console.warn("analyze-fridge fallback:", err);
         }
-      } catch (err) {
-        console.warn("analyze-fridge fallback:", err);
       }
     }
 

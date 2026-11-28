@@ -1057,6 +1057,7 @@ export function ActivityCoachView({
               key={`${activeExercise.id}-${selectedMoveIndex}`}
               exercise={activeExercise}
               initialMoveIndex={selectedMoveIndex}
+              profileSex={profile.sex}
             />
 
             {/* Barre d'état & chrono indépendant du ralenti 3D */}

@@ -1,4 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  callGeminiJson,
+  getGeminiApiKey,
+  parseGeminiJsonSafe,
+} from "@/lib/gemini-client";
 import { parseWearableExportText, type ParsedWearableSnapshot } from "@/lib/wearables-bridge";
 
 export const runtime = "nodejs";
@@ -48,8 +53,9 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const geminiKey = getGeminiApiKey();
     const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey) {
+    if (!geminiKey && !apiKey) {
       if (ocrText) {
         const parsed = parseWearableExportText("ocr.txt", ocrText);
         return NextResponse.json({
@@ -99,64 +105,101 @@ Réponds STRICTEMENT en JSON valide sans texte autour :
   "confidenceNoteFr": string
 }`;
 
-    const openAiRes = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.1,
-        max_tokens: 400,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: systemPrompt },
-          {
-            role: "user",
-            content: [
-              {
-                type: "text",
-                text: "Extrais uniquement les mesures visibles sur cette capture de montre / santé.",
-              },
-              {
-                type: "image_url",
-                image_url: {
-                  url: imageBase64,
-                  detail: "high",
-                },
-              },
-            ],
-          },
-        ],
-      }),
-    });
+    let rawJson: Record<string, unknown> | null = null;
+    let usedProvider: "gemini-vision" | "openai-vision" = "gemini-vision";
 
-    if (!openAiRes.ok) {
+    if (geminiKey) {
+      try {
+        const gemRaw = await callGeminiJson({
+          systemPrompt,
+          userPrompt: imageBase64
+            ? "Extrais uniquement les mesures visibles sur cette capture de montre / santé."
+            : `Extrais uniquement les mesures présentes dans ce texte montre : """${ocrText}"""`,
+          imageDataUrl: imageBase64 || undefined,
+          temperature: 0.1,
+          maxOutputTokens: 500,
+          timeoutMs: 18000,
+        });
+        rawJson = gemRaw ? parseGeminiJsonSafe<Record<string, unknown>>(gemRaw) : null;
+      } catch (err) {
+        console.warn("analyze-wearable Gemini fallback to OpenAI:", err);
+      }
+    }
+
+    if (!rawJson && apiKey && imageBase64) {
+      usedProvider = "openai-vision";
+      const openAiRes = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.1,
+          max_tokens: 400,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: systemPrompt },
+            {
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text: "Extrais uniquement les mesures visibles sur cette capture de montre / santé.",
+                },
+                {
+                  type: "image_url",
+                  image_url: {
+                    url: imageBase64,
+                    detail: "high",
+                  },
+                },
+              ],
+            },
+          ],
+        }),
+      });
+
+      if (!openAiRes.ok) {
+        if (ocrText) {
+          const parsed = parseWearableExportText("ocr.txt", ocrText);
+          return NextResponse.json({
+            snapshot: parsed,
+            provider: "deterministic-text-fallback",
+            messageFr: "Service Vision momentanément saturé : texte analysé localement.",
+          });
+        }
+        return NextResponse.json(
+          { error: `Analyse Vision impossible (${openAiRes.status}). Réessayez, importez un fichier ou utilisez le raccourci.` },
+          { status: 502 }
+        );
+      }
+
+      const payload = (await openAiRes.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const content = payload?.choices?.[0]?.message?.content?.trim() || "{}";
+      try {
+        rawJson = JSON.parse(content) as Record<string, unknown>;
+      } catch {
+        rawJson = {};
+      }
+    }
+
+    if (!rawJson) {
       if (ocrText) {
         const parsed = parseWearableExportText("ocr.txt", ocrText);
         return NextResponse.json({
           snapshot: parsed,
           provider: "deterministic-text-fallback",
-          messageFr: "Service Vision momentanément saturé : texte analysé localement.",
+          messageFr: "Service Vision momentanément indisponible : texte analysé localement.",
         });
       }
       return NextResponse.json(
-        { error: `Analyse Vision impossible (${openAiRes.status}). Réessayez, importez un fichier ou utilisez le raccourci.` },
+        { error: "Analyse Vision impossible. Réessayez, importez un fichier ou utilisez le raccourci." },
         { status: 502 }
       );
-    }
-
-    const payload = (await openAiRes.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const content = payload?.choices?.[0]?.message?.content?.trim() || "{}";
-
-    let rawJson: Record<string, unknown> = {};
-    try {
-      rawJson = JSON.parse(content) as Record<string, unknown>;
-    } catch {
-      rawJson = {};
     }
 
     const steps = clampInt(rawJson.steps, 0, 120000);
@@ -188,7 +231,7 @@ Réponds STRICTEMENT en JSON valide sans texte autour :
       distanceKm: distanceKm ?? null,
       standHours: clampInt(rawJson.standHours, 1, 24) ?? null,
       parsedCount,
-      provider: "openai-vision",
+      provider: usedProvider,
       messageFr:
         parsedCount > 0
           ? typeof rawJson.confidenceNoteFr === "string" && rawJson.confidenceNoteFr.trim()

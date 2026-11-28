@@ -174,7 +174,10 @@ export function FridgeChefView({
       });
       if (!res.ok) return;
       const json = await res.json();
-      if (hasPhoto && json.provider === "openai-vision") {
+      if (
+        hasPhoto &&
+        (json.provider === "gemini-vision" || json.provider === "openai-vision")
+      ) {
         onRecordVisionScan();
       }
       setIngredients(json.detectedIngredients || []);

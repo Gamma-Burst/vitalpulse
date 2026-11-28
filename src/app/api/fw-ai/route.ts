@@ -8,6 +8,12 @@ import {
   type FwAiReplyResult,
 } from "@/lib/fw-ai-engine";
 import {
+  callGeminiJson,
+  callGeminiWithGoogleSearch,
+  getGeminiApiKey,
+  parseGeminiJsonSafe,
+} from "@/lib/gemini-client";
+import {
   isTierEntitledToPaidQuota,
   verifyEntitlementToken,
 } from "@/lib/billing-server";
@@ -20,15 +26,16 @@ function parseAiReplyPayload(
   rawJsonText: string,
   deterministic: FwAiReplyResult,
   webSearchUsed: boolean,
-  sources: FwAiWebSource[]
+  sources: FwAiWebSource[],
+  provider: "gemini-fw-ai" | "openai-fw-ai" = "openai-fw-ai"
 ): FwAiReplyResult | null {
   if (!rawJsonText.trim()) return null;
   try {
-    const parsed = JSON.parse(rawJsonText) as {
+    const parsed = parseGeminiJsonSafe<{
       replyFr?: unknown;
       quickActions?: unknown;
-    };
-    if (typeof parsed.replyFr !== "string") return null;
+    }>(rawJsonText);
+    if (!parsed || typeof parsed.replyFr !== "string") return null;
     const cleanedReply = cleanFwAiInlineCitations(parsed.replyFr);
     if (cleanedReply.length <= 10) return null;
 
@@ -45,7 +52,7 @@ function parseAiReplyPayload(
     return {
       replyFr: cleanedReply,
       quickActions,
-      provider: "openai-fw-ai",
+      provider,
       safetyGuardTriggered: false,
       webSearchUsed: webSearchUsed || sources.length > 0,
       sources,
@@ -85,6 +92,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(deterministic);
     }
 
+    const geminiKey = getGeminiApiKey();
     const apiKey = process.env.OPENAI_API_KEY;
     const model =
       process.env.OPENAI_COACH_MODEL || process.env.OPENAI_VISION_MODEL || "gpt-4o-mini";
@@ -102,21 +110,87 @@ export async function POST(req: NextRequest) {
       (allowWebByClient || hasVerifiedPlusToken) &&
       shouldEnableLiveWebSearch(question);
 
-    if (apiKey) {
-      const systemPrompt = [
-        "IDENTITÉ : Tu es FW AI, le coach intelligent connecté de FolloWeight (followeight.com), propulsé par IA cloud avec recherche Web en temps réel ET branché en direct sur les métriques FolloWeight de l'utilisateur.",
-        "Tu es une IA d'éducation et de bien-être : tu n'es ni médecin ni diététicien et tu ne poses jamais de diagnostic médical.",
-        "RÈGLES STRICTES :",
-        "- N'invente JAMAIS les données personnelles de l'utilisateur (utilise strictement DONNÉES TEMPS RÉEL UTILISATEUR ci-dessous).",
-        "- Utilise librement les données Web temps réel lorsqu'elles sont fournies pour un aliment précis, une enseigne ou une étude scientifique (PubMed, ANSES, HAS, OMS).",
-        "- Si l'utilisateur demande s'il parle à une vraie IA ou si tu es connecté à Internet, confirme clairement que oui : tu es une IA cloud connectée en temps réel au Web (lorsque la recherche externe est requise) et synchronisée à ses vraies données FolloWeight.",
-        "- Ton chaleureux, direct, zéro culpabilisation. N'emploie jamais « tricher », « craquer » ou « mauvais aliment ».",
-        "- Donne 3 à 6 phrases claires en français et termine toujours par UNE action concrète réalisable tout de suite.",
-        "- GARDE-FOUS ABSOLUS : Aucune restriction < plancher clinique, aucun encouragement au jeûne/déficit chez un mineur (< 18 ans) ou une femme enceinte, aucune modification de traitement (GLP-1, insuline), urgence médicale -> 15/112.",
-        'Fournis toujours 2 ou 3 quickActions courtes et pertinentes en français au format JSON : { "replyFr": "string", "quickActions": ["string", "string"] }.',
-      ].join("\n");
+    const systemPrompt = [
+      "IDENTITÉ : Tu es FW AI, le coach intelligent connecté de FolloWeight (followeight.com), propulsé par IA cloud (Google Gemini) avec recherche Web Google Search en temps réel ET branché en direct sur les métriques FolloWeight de l'utilisateur.",
+      "Tu es une IA d'éducation et de bien-être : tu n'es ni médecin ni diététicien et tu ne poses jamais de diagnostic médical.",
+      "RÈGLES STRICTES :",
+      "- N'invente JAMAIS les données personnelles de l'utilisateur (utilise strictement DONNÉES TEMPS RÉEL UTILISATEUR ci-dessous).",
+      "- Utilise librement les données Web temps réel lorsqu'elles sont fournies pour un aliment précis, une enseigne ou une étude scientifique (PubMed, ANSES, HAS, OMS).",
+      "- Si l'utilisateur demande s'il parle à une vraie IA ou si tu es connecté à Internet, confirme clairement que oui : tu es une IA cloud connectée en temps réel au Web (lorsque la recherche externe est requise) et synchronisée à ses vraies données FolloWeight.",
+      "- Ton chaleureux, direct, zéro culpabilisation. N'emploie jamais « tricher », « craquer » ou « mauvais aliment ».",
+      "- Donne 3 à 6 phrases claires en français et termine toujours par UNE action concrète réalisable tout de suite.",
+      "- GARDE-FOUS ABSOLUS : Aucune restriction < plancher clinique, aucun encouragement au jeûne/déficit chez un mineur (< 18 ans) ou une femme enceinte, aucune modification de traitement (GLP-1, insuline), urgence médicale -> 15/112.",
+      'Fournis toujours 2 ou 3 quickActions courtes et pertinentes en français au format JSON strict : { "replyFr": "string", "quickActions": ["string", "string"] }.',
+    ].join("\n");
 
-      const compactCtx = context ? JSON.stringify(context) : "{}";
+    const compactCtx = context ? JSON.stringify(context) : "{}";
+
+    // MOTEUR PRINCIPAL : Google Gemini 2.5 Flash (+ Google Search grounding sélectif)
+    if (geminiKey) {
+      const geminiSystem = `${systemPrompt}\n\nDONNÉES TEMPS RÉEL UTILISATEUR (FolloWeight) : ${compactCtx}`;
+      if (useWebSearch) {
+        try {
+          const searchRes = await callGeminiWithGoogleSearch({
+            systemPrompt: geminiSystem,
+            userPrompt: `${question}\n\nRéponds uniquement avec un objet JSON valide { "replyFr": "...", "quickActions": ["...", "..."] } en intégrant les résultats Web récents vérifiés.`,
+            history,
+            temperature: 0.3,
+            timeoutMs: 18000,
+          });
+          if (searchRes?.text) {
+            const parsedJson = parseAiReplyPayload(
+              searchRes.text,
+              deterministic,
+              searchRes.webSearchUsed || searchRes.sources.length > 0,
+              searchRes.sources,
+              "gemini-fw-ai"
+            );
+            if (parsedJson) {
+              return NextResponse.json(parsedJson);
+            }
+            const cleanPlain = cleanFwAiInlineCitations(searchRes.text);
+            if (cleanPlain.length > 18) {
+              return NextResponse.json({
+                replyFr: cleanPlain,
+                quickActions: deterministic.quickActions,
+                provider: "gemini-fw-ai",
+                safetyGuardTriggered: false,
+                webSearchUsed: searchRes.webSearchUsed || searchRes.sources.length > 0,
+                sources: searchRes.sources,
+              } satisfies FwAiReplyResult);
+            }
+          }
+        } catch (err) {
+          console.warn("FW AI Gemini Google Search fallback triggered:", err);
+        }
+      }
+
+      try {
+        const gemRaw = await callGeminiJson({
+          systemPrompt: geminiSystem,
+          userPrompt: question,
+          history,
+          temperature: 0.35,
+          timeoutMs: 14000,
+        });
+        if (gemRaw) {
+          const built = parseAiReplyPayload(
+            gemRaw,
+            deterministic,
+            false,
+            [],
+            "gemini-fw-ai"
+          );
+          if (built) {
+            return NextResponse.json(built);
+          }
+        }
+      } catch (err) {
+        console.warn("FW AI Gemini JSON fallback to OpenAI triggered:", err);
+      }
+    }
+
+    if (apiKey) {
       const inputMessages = [
         { role: "system" as const, content: systemPrompt },
         {
@@ -127,7 +201,7 @@ export async function POST(req: NextRequest) {
         { role: "user" as const, content: question },
       ];
 
-      // 1. Recherche Web temps réel sélective (uniquement quand une donnée externe est utile : -60 % coût avec web_search)
+      // 1. Secours OpenAI avec web_search si requis
       if (useWebSearch) {
         try {
           const respRes = await fetch("https://api.openai.com/v1/responses", {

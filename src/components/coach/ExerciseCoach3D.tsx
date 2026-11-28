@@ -10,7 +10,18 @@ import {
   type ExerciseMoveStep,
   type Vec3Deg,
 } from "@/lib/exercise-biomechanics";
-import { COACH_3D_MANIFEST, getPilotClipEntry } from "@/lib/coach-3d-manifest";
+import {
+  COACH_3D_MANIFEST,
+  COACH_AVATAR_STORAGE_KEY,
+  resolveCoachAvatarGender,
+  type CoachAvatarGender,
+} from "@/lib/coach-3d-manifest";
+import {
+  applyEvaluatedPoseToTripoRig,
+  createTripoRigHandle,
+  updateTripoMuscleBeacons,
+  type TripoRigHandle,
+} from "@/lib/tripo-skeleton-retarget";
 import { CameraViewPreset, MuscleGroupId } from "@/types/vitalpulse";
 
 const DEG2RAD = Math.PI / 180;
@@ -60,13 +71,28 @@ function getCameraAngles(preset: CameraViewPreset): { azimuth: number; polar: nu
 
 export interface ExerciseCoach3DProps {
   move: ExerciseMoveStep;
+  defaultAvatarGender?: CoachAvatarGender;
   onWebGLUnavailable?: () => void;
 }
 
-export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DProps) {
+export function ExerciseCoach3D({
+  move,
+  defaultAvatarGender,
+  onWebGLUnavailable,
+}: ExerciseCoach3DProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const moveRef = useRef<ExerciseMoveStep>(move);
   moveRef.current = move;
+
+  const [avatarGender, setAvatarGender] = useState<CoachAvatarGender>(() => {
+    const stored =
+      typeof window !== "undefined"
+        ? window.localStorage.getItem(COACH_AVATAR_STORAGE_KEY)
+        : null;
+    return resolveCoachAvatarGender(defaultAvatarGender, stored);
+  });
+  const avatarGenderRef = useRef<CoachAvatarGender>(avatarGender);
+  avatarGenderRef.current = avatarGender;
 
   const [isPlaying, setIsPlaying] = useState(true);
   const [speed, setSpeed] = useState<0.5 | 1>(1);
@@ -102,11 +128,18 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
   });
   const cueBadgeRef = useRef<HTMLSpanElement | null>(null);
   const requestRenderRef = useRef<(() => void) | null>(null);
-  const mixerRef = useRef<THREE.AnimationMixer | null>(null);
-  const activeActionRef = useRef<THREE.AnimationAction | null>(null);
-  const syncGlbMoveRef = useRef<((archetype: string) => void) | null>(null);
-  const isUsingGlbClipRef = useRef(false);
-  const activeClipDurationRef = useRef<number>(move.cycleSeconds);
+  const loadAvatarRef = useRef<((gender: CoachAvatarGender) => void) | null>(null);
+  const selectAvatarGender = (next: CoachAvatarGender) => {
+    setAvatarGender(next);
+    avatarGenderRef.current = next;
+    try {
+      window.localStorage.setItem(COACH_AVATAR_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors in private mode
+    }
+    loadAvatarRef.current?.(next);
+    requestRenderRef.current?.();
+  };
 
   // Synchroniser caméra par défaut lors d'un changement de sous-mouvement
   const animClockRef = useRef<{ elapsedSec: number; prevRep: number }>({
@@ -144,12 +177,24 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
   };
 
   useEffect(() => {
+    const stored =
+      typeof window !== "undefined"
+        ? window.localStorage.getItem(COACH_AVATAR_STORAGE_KEY)
+        : null;
+    if (!stored && defaultAvatarGender && defaultAvatarGender !== avatarGenderRef.current) {
+      setAvatarGender(defaultAvatarGender);
+      avatarGenderRef.current = defaultAvatarGender;
+      loadAvatarRef.current?.(defaultAvatarGender);
+    }
+  }, [defaultAvatarGender]);
+
+  useEffect(() => {
     setCameraPreset(move.defaultCamera);
     cameraPresetRef.current = move.defaultCamera;
     animClockRef.current = { elapsedSec: 0, prevRep: 1 };
     setRepCount(1);
-    syncGlbMoveRef.current?.(move.archetype);
     animateCameraPreset(move.defaultCamera, false);
+    requestRenderRef.current?.();
   }, [move.id, move.archetype, move.defaultCamera]);
 
   useEffect(() => {
@@ -523,8 +568,7 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
     };
     const dbL = makeDumbbell();
     const dbR = makeDumbbell();
-    armL.hand.add(dbL);
-    armR.hand.add(dbR);
+    propsRoot.add(dbL, dbR);
 
     // Barre olympique (positionnée dynamiquement entre les mains)
     const barbellGroup = new THREE.Group();
@@ -720,7 +764,7 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
     const rHead = new THREE.Mesh(regGeo(new THREE.TorusGeometry(0.12, 0.014, 8, 22)), accentGoldMat);
     rHead.position.y = -0.44;
     racketGroup.add(rShaft, rHead);
-    armR.hand.add(racketGroup);
+    propsRoot.add(racketGroup);
 
     const soccerBall = new THREE.Mesh(
       regGeo(new THREE.IcosahedronGeometry(0.11, 1)),
@@ -747,10 +791,9 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
       regGeo(new THREE.BoxGeometry(0.24, 0.32, 0.14)),
       regMat(new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.7 }))
     );
-    backpackMesh.position.set(0, 0.1, -0.15);
-    chest.add(backpackMesh);
+    propsRoot.add(backpackMesh);
 
-    // Boucle de rendu principale + support GLTFLoader / AnimationMixer + économie batterie
+    // Boucle de rendu principale + retargeting temps réel Tripo Homme/Femme sur 100 % des exercices
     let rafId = 0;
     let disposed = false;
     let lastTime = performance.now();
@@ -759,71 +802,54 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
     const tempV2 = new THREE.Vector3();
     const tempMid = new THREE.Vector3();
     const tempDir = new THREE.Vector3();
+    const tempQuat = new THREE.Quaternion();
     const xAxis = new THREE.Vector3(1, 0, 0);
 
     const camPos = new THREE.Vector3(1.6, 1.5, 2.7);
     const camTarget = new THREE.Vector3(0, 0.9, 0);
 
-    // Charge un GLB Tripo/Blender dès qu'un modèle vérifié est déclaré dans COACH_3D_MANIFEST
+    // Charge les avatars Tripo Homme & Femme à la demande et les met en cache
     const glbGroup = new THREE.Group();
     glbGroup.visible = false;
     scene.add(glbGroup);
-    let glbClips: THREE.AnimationClip[] = [];
+    const tripoRigCache: Partial<Record<CoachAvatarGender, TripoRigHandle>> = {};
+    const loadingGenders = new Set<CoachAvatarGender>();
+    let activeTripoRig: TripoRigHandle | null = null;
+    const gltfLoader = COACH_3D_MANIFEST.hasVerifiedGlb ? new GLTFLoader() : null;
 
-    const applyGlbClipForMove = (archetype: string) => {
-      if (!mixerRef.current || glbClips.length === 0) {
-        isUsingGlbClipRef.current = false;
-        characterRoot.visible = true;
-        glbGroup.visible = false;
-        setUsingTripoHd(false);
-        return;
+    const showAvatarRig = (gender: CoachAvatarGender) => {
+      const rig = tripoRigCache[gender];
+      if (!rig) return false;
+      for (const g of ["male", "female"] as CoachAvatarGender[]) {
+        const entry = tripoRigCache[g];
+        if (entry) entry.scene.visible = g === gender;
       }
-      const pilotEntry = getPilotClipEntry(archetype);
-      const matched = pilotEntry
-        ? glbClips.find((c) => c.name === pilotEntry.clipName)
-        : undefined;
-      if (!matched) {
-        if (activeActionRef.current) {
-          activeActionRef.current.stop();
-          activeActionRef.current = null;
-        }
-        isUsingGlbClipRef.current = false;
-        characterRoot.visible = true;
-        glbGroup.visible = false;
-        setUsingTripoHd(false);
-        requestRenderRef.current?.();
-        return;
-      }
-      if (activeActionRef.current) {
-        activeActionRef.current.stop();
-      }
-      const nextAction = mixerRef.current.clipAction(matched);
-      nextAction.reset();
-      nextAction.setLoop(THREE.LoopRepeat, Infinity);
-      nextAction.play();
-      activeActionRef.current = nextAction;
-      activeClipDurationRef.current = Math.max(0.8, matched.duration);
-      isUsingGlbClipRef.current = true;
+      activeTripoRig = rig;
       characterRoot.visible = false;
       glbGroup.visible = true;
       setUsingTripoHd(true);
-      mixerRef.current.update(0);
-      requestRenderRef.current?.();
+      return true;
     };
-    syncGlbMoveRef.current = applyGlbClipForMove;
 
-    if (COACH_3D_MANIFEST.hasVerifiedGlb) {
-      const loader = new GLTFLoader();
-      loader.load(
-        COACH_3D_MANIFEST.masterModelUrl,
+    const ensureAvatarLoaded = (gender: CoachAvatarGender) => {
+      if (showAvatarRig(gender)) {
+        requestRenderRef.current?.();
+        return;
+      }
+      if (!gltfLoader || loadingGenders.has(gender)) return;
+      loadingGenders.add(gender);
+      const spec = COACH_3D_MANIFEST.avatars[gender];
+      gltfLoader.load(
+        spec.url,
         (gltf) => {
+          loadingGenders.delete(gender);
           if (disposed) return;
           const loadedScene = gltf.scene;
           const box = new THREE.Box3().setFromObject(loadedScene);
           const size = new THREE.Vector3();
           box.getSize(size);
           if (size.y > 0.01) {
-            const scale = 1.72 / size.y;
+            const scale = spec.heightMeters / size.y;
             loadedScene.scale.setScalar(scale);
           }
           const scaledBox = new THREE.Box3().setFromObject(loadedScene);
@@ -836,22 +862,31 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
               obj.receiveShadow = true;
             }
           });
+          const rigHandle = createTripoRigHandle(loadedScene);
+          if (!rigHandle) return;
+          tripoRigCache[gender] = rigHandle;
+          loadedScene.visible = avatarGenderRef.current === gender;
           glbGroup.add(loadedScene);
-          glbClips = gltf.animations;
-          if (glbClips.length > 0) {
-            mixerRef.current = new THREE.AnimationMixer(loadedScene);
+          if (avatarGenderRef.current === gender) {
+            showAvatarRig(gender);
           }
-          applyGlbClipForMove(moveRef.current.archetype);
+          requestRenderRef.current?.();
         },
         undefined,
         () => {
-          // Repli silencieux sur le coach articulé Three.js si GLB indisponible
-          isUsingGlbClipRef.current = false;
-          characterRoot.visible = true;
-          glbGroup.visible = false;
-          setUsingTripoHd(false);
+          loadingGenders.delete(gender);
+          if (!activeTripoRig) {
+            characterRoot.visible = true;
+            glbGroup.visible = false;
+            setUsingTripoHd(false);
+          }
         }
       );
+    };
+
+    loadAvatarRef.current = ensureAvatarLoaded;
+    if (COACH_3D_MANIFEST.hasVerifiedGlb) {
+      ensureAvatarLoaded(avatarGenderRef.current);
     }
 
     const ro = new ResizeObserver((entries) => {
@@ -872,15 +907,9 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
       lastTime = now;
 
       const curMove = moveRef.current;
-      const cycleSec = isUsingGlbClipRef.current
-        ? Math.max(0.8, activeClipDurationRef.current)
-        : Math.max(0.65, curMove.cycleSeconds);
+      const cycleSec = Math.max(0.65, curMove.cycleSeconds);
       if (isPlayingRef.current) {
         animClockRef.current.elapsedSec += dt * speedRef.current;
-        if (isUsingGlbClipRef.current && mixerRef.current) {
-          mixerRef.current.timeScale = speedRef.current;
-          mixerRef.current.update(dt);
-        }
       }
 
       const rawCycles = animClockRef.current.elapsedSec / cycleSec;
@@ -894,75 +923,142 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
       const pose = evaluateMovementPose(curMove.archetype, phase01);
       const j = pose.joints;
 
-      setEulerDeg(hips, j.hips);
-      hips.position.set(
-        pose.hipsPosOffset[0],
-        0.92 + pose.hipsPosOffset[1],
-        pose.hipsPosOffset[2]
-      );
-      setEulerDeg(spine, j.spine);
-      setEulerDeg(chest, j.chest);
-      setEulerDeg(neck, j.neck);
-      setEulerDeg(armL.shoulder, j.shoulderL);
-      setEulerDeg(armL.elbow, j.elbowL);
-      setEulerDeg(armR.shoulder, j.shoulderR);
-      setEulerDeg(armR.elbow, j.elbowR);
-      setEulerDeg(legL.hip, j.hipL);
-      setEulerDeg(legL.knee, j.kneeL);
-      setEulerDeg(legL.ankle, j.ankleL);
-      setEulerDeg(legR.hip, j.hipR);
-      setEulerDeg(legR.knee, j.kneeR);
-      setEulerDeg(legR.ankle, j.ankleR);
+      const usingTripoNow = Boolean(activeTripoRig && glbGroup.visible);
+      let activePalmL = palmMarkerL;
+      let activePalmR = palmMarkerR;
+      let activeHip = hips as THREE.Object3D;
+      let activeChest = chest as THREE.Object3D;
 
-      // Mise à jour surbrillance musculaire synchronisée avec la contraction
-      for (const mKey of MUSCLE_KEYS) {
-        const mat = muscleMaterials[mKey];
-        if (curMove.primaryMuscles.includes(mKey)) {
-          mat.color.copy(PRIMARY_IDLE_COLOR).lerp(PRIMARY_PEAK_COLOR, pose.contraction01);
-          mat.emissive.copy(mat.color);
-          mat.emissiveIntensity = 0.35 + pose.contraction01 * 0.65;
-        } else if (curMove.secondaryMuscles.includes(mKey)) {
-          mat.color.copy(SECONDARY_COLOR);
-          mat.emissive.copy(SECONDARY_COLOR);
-          mat.emissiveIntensity = 0.25 + pose.contraction01 * 0.15;
+      if (usingTripoNow && activeTripoRig) {
+        applyEvaluatedPoseToTripoRig(activeTripoRig, pose, curMove.archetype, phase01);
+        updateTripoMuscleBeacons(
+          activeTripoRig,
+          curMove.primaryMuscles,
+          curMove.secondaryMuscles,
+          pose.contraction01
+        );
+
+        glbGroup.position.set(0, 0, 0);
+        glbGroup.updateMatrixWorld(true);
+
+        let glbY = 0;
+        if (pose.groundMode === "hanging") {
+          activeTripoRig.anchors.palmL.getWorldPosition(tempV1);
+          activeTripoRig.anchors.palmR.getWorldPosition(tempV2);
+          glbY = 2.13 - (tempV1.y + tempV2.y) * 0.5;
+        } else if (pose.groundMode === "dip_bars") {
+          activeTripoRig.anchors.palmL.getWorldPosition(tempV1);
+          activeTripoRig.anchors.palmR.getWorldPosition(tempV2);
+          glbY = 1.08 - (tempV1.y + tempV2.y) * 0.5;
+        } else if (pose.groundMode === "seated") {
+          activeTripoRig.anchors.hip.getWorldPosition(tempV1);
+          let seatHeight = 0.5;
+          if (curMove.prop === "bench_dumbbells") seatHeight = 0.54;
+          else if (curMove.prop === "rower") seatHeight = 0.44;
+          else if (curMove.prop === "bike") seatHeight = 0.74;
+          glbY = seatHeight - tempV1.y;
         } else {
-          mat.color.copy(BASE_SKIN_COLOR);
-          mat.emissive.copy(NEUTRAL_EMISSIVE);
-          mat.emissiveIntensity = 0.08;
+          let minY = Infinity;
+          for (const marker of activeTripoRig.anchors.allContacts) {
+            marker.getWorldPosition(tempV1);
+            if (tempV1.y < minY) minY = tempV1.y;
+          }
+          glbY = (Number.isFinite(minY) ? -minY : 0) + pose.liftY + 0.012;
         }
-      }
 
-      // Grounding automatique au sol / barre / banc / rameur
-      characterRoot.position.y = 0;
-      characterRoot.updateMatrixWorld(true);
+        const glbOffsetZ = pose.hipsPosOffset[2];
+        if (curMove.archetype === "chair_sit_to_stand") {
+          chairGroup.position.set(0, 0, -0.28);
+          wallMesh.position.set(0, 1.0, 0.88);
+          glbGroup.position.set(pose.hipsPosOffset[0], glbY, glbOffsetZ + 0.03);
+        } else if (curMove.archetype === "wall_pushup") {
+          chairGroup.position.set(0, 0, 0);
+          wallMesh.position.set(0, 1.0, 0.82);
+          glbGroup.position.set(pose.hipsPosOffset[0], glbY, glbOffsetZ - 0.12);
+        } else {
+          chairGroup.position.set(0, 0, 0);
+          wallMesh.position.set(0, 1.0, 0.88);
+          glbGroup.position.set(pose.hipsPosOffset[0], glbY, glbOffsetZ);
+        }
+        glbGroup.updateMatrixWorld(true);
 
-      if (pose.groundMode === "hanging") {
-        palmMarkerL.getWorldPosition(tempV1);
-        palmMarkerR.getWorldPosition(tempV2);
-        const midY = (tempV1.y + tempV2.y) * 0.5;
-        characterRoot.position.y = 2.13 - midY;
-      } else if (pose.groundMode === "dip_bars") {
-        palmMarkerL.getWorldPosition(tempV1);
-        palmMarkerR.getWorldPosition(tempV2);
-        const midY = (tempV1.y + tempV2.y) * 0.5;
-        characterRoot.position.y = 1.08 - midY;
-      } else if (pose.groundMode === "seated") {
-        hips.getWorldPosition(tempV1);
-        let seatHeight = 0.5;
-        if (curMove.prop === "bench_dumbbells") seatHeight = 0.54;
-        else if (curMove.prop === "rower") seatHeight = 0.44;
-        else if (curMove.prop === "bike") seatHeight = 0.74;
-        characterRoot.position.y = seatHeight - tempV1.y;
+        activePalmL = activeTripoRig.anchors.palmL;
+        activePalmR = activeTripoRig.anchors.palmR;
+        activeHip = activeTripoRig.anchors.hip;
+        activeChest = activeTripoRig.anchors.chest;
       } else {
-        let minY = Infinity;
-        for (const marker of contactMarkers) {
-          marker.getWorldPosition(tempV1);
-          if (tempV1.y < minY) minY = tempV1.y;
-        }
-        characterRoot.position.y = -minY + pose.liftY;
-      }
+        setEulerDeg(hips, j.hips);
+        hips.position.set(
+          pose.hipsPosOffset[0],
+          0.92 + pose.hipsPosOffset[1],
+          pose.hipsPosOffset[2]
+        );
+        setEulerDeg(spine, j.spine);
+        setEulerDeg(chest, j.chest);
+        setEulerDeg(neck, j.neck);
+        setEulerDeg(armL.shoulder, j.shoulderL);
+        setEulerDeg(armL.elbow, j.elbowL);
+        setEulerDeg(armR.shoulder, j.shoulderR);
+        setEulerDeg(armR.elbow, j.elbowR);
+        setEulerDeg(legL.hip, j.hipL);
+        setEulerDeg(legL.knee, j.kneeL);
+        setEulerDeg(legL.ankle, j.ankleL);
+        setEulerDeg(legR.hip, j.hipR);
+        setEulerDeg(legR.knee, j.kneeR);
+        setEulerDeg(legR.ankle, j.ankleR);
 
-      characterRoot.updateMatrixWorld(true);
+        // Mise à jour surbrillance musculaire synchronisée avec la contraction
+        for (const mKey of MUSCLE_KEYS) {
+          const mat = muscleMaterials[mKey];
+          if (curMove.primaryMuscles.includes(mKey)) {
+            mat.color.copy(PRIMARY_IDLE_COLOR).lerp(PRIMARY_PEAK_COLOR, pose.contraction01);
+            mat.emissive.copy(mat.color);
+            mat.emissiveIntensity = 0.35 + pose.contraction01 * 0.65;
+          } else if (curMove.secondaryMuscles.includes(mKey)) {
+            mat.color.copy(SECONDARY_COLOR);
+            mat.emissive.copy(SECONDARY_COLOR);
+            mat.emissiveIntensity = 0.25 + pose.contraction01 * 0.15;
+          } else {
+            mat.color.copy(BASE_SKIN_COLOR);
+            mat.emissive.copy(NEUTRAL_EMISSIVE);
+            mat.emissiveIntensity = 0.08;
+          }
+        }
+
+        // Grounding automatique au sol / barre / banc / rameur
+        characterRoot.position.y = 0;
+        characterRoot.updateMatrixWorld(true);
+
+        if (pose.groundMode === "hanging") {
+          palmMarkerL.getWorldPosition(tempV1);
+          palmMarkerR.getWorldPosition(tempV2);
+          const midY = (tempV1.y + tempV2.y) * 0.5;
+          characterRoot.position.y = 2.13 - midY;
+        } else if (pose.groundMode === "dip_bars") {
+          palmMarkerL.getWorldPosition(tempV1);
+          palmMarkerR.getWorldPosition(tempV2);
+          const midY = (tempV1.y + tempV2.y) * 0.5;
+          characterRoot.position.y = 1.08 - midY;
+        } else if (pose.groundMode === "seated") {
+          hips.getWorldPosition(tempV1);
+          let seatHeight = 0.5;
+          if (curMove.prop === "bench_dumbbells") seatHeight = 0.54;
+          else if (curMove.prop === "rower") seatHeight = 0.44;
+          else if (curMove.prop === "bike") seatHeight = 0.74;
+          characterRoot.position.y = seatHeight - tempV1.y;
+        } else {
+          let minY = Infinity;
+          for (const marker of contactMarkers) {
+            marker.getWorldPosition(tempV1);
+            if (tempV1.y < minY) minY = tempV1.y;
+          }
+          characterRoot.position.y = -minY + pose.liftY;
+        }
+
+        chairGroup.position.set(0, 0, 0);
+        wallMesh.position.set(0, 1.0, 0.88);
+        characterRoot.updateMatrixWorld(true);
+      }
 
       // Visibilité & animation des accessoires contextuels
       const p = curMove.prop;
@@ -988,29 +1084,38 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
       ropeLine.visible = p === "jump_rope";
       backpackMesh.visible = p === "backpack_poles";
 
-      if (isUsingGlbClipRef.current) {
-        if (curMove.archetype === "chair_sit_to_stand") {
-          chairGroup.position.set(0, 0, -0.28);
-          wallMesh.position.set(0, 1.0, 0.88);
-          glbGroup.position.set(0, 0.015, 0.03);
-        } else if (curMove.archetype === "wall_pushup") {
-          chairGroup.position.set(0, 0, 0);
-          wallMesh.position.set(0, 1.0, 0.82);
-          glbGroup.position.set(0, 0, -0.12);
-        } else {
-          chairGroup.position.set(0, 0, 0);
-          wallMesh.position.set(0, 1.0, 0.88);
-          glbGroup.position.set(0, 0, 0);
-        }
-      } else {
-        chairGroup.position.set(0, 0, 0);
-        wallMesh.position.set(0, 1.0, 0.88);
-        glbGroup.position.set(0, 0, 0);
+      if (dbL.visible) {
+        activePalmL.getWorldPosition(tempV1);
+        activePalmL.getWorldQuaternion(tempQuat);
+        dbL.position.copy(tempV1);
+        dbL.quaternion.copy(tempQuat);
+      }
+
+      if (dbR.visible) {
+        activePalmR.getWorldPosition(tempV1);
+        activePalmR.getWorldQuaternion(tempQuat);
+        dbR.position.copy(tempV1);
+        dbR.quaternion.copy(tempQuat);
+      }
+
+      if (racketGroup.visible) {
+        activePalmR.getWorldPosition(tempV1);
+        activePalmR.getWorldQuaternion(tempQuat);
+        racketGroup.position.copy(tempV1);
+        racketGroup.quaternion.copy(tempQuat);
+      }
+
+      if (backpackMesh.visible) {
+        activeChest.getWorldPosition(tempV1);
+        activeChest.getWorldQuaternion(tempQuat);
+        tempV2.set(0, 0.04, -0.16).applyQuaternion(tempQuat);
+        backpackMesh.position.copy(tempV1).add(tempV2);
+        backpackMesh.quaternion.copy(tempQuat);
       }
 
       if (barbellGroup.visible) {
-        palmMarkerL.getWorldPosition(tempV1);
-        palmMarkerR.getWorldPosition(tempV2);
+        activePalmL.getWorldPosition(tempV1);
+        activePalmR.getWorldPosition(tempV2);
         tempMid.addVectors(tempV1, tempV2).multiplyScalar(0.5);
         barbellGroup.position.copy(tempMid);
         tempDir.subVectors(tempV1, tempV2).normalize();
@@ -1018,8 +1123,8 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
       }
 
       if (kettlebellMesh.visible) {
-        palmMarkerL.getWorldPosition(tempV1);
-        palmMarkerR.getWorldPosition(tempV2);
+        activePalmL.getWorldPosition(tempV1);
+        activePalmR.getWorldPosition(tempV2);
         kettlebellMesh.position.addVectors(tempV1, tempV2).multiplyScalar(0.5);
         kettlebellMesh.position.y -= 0.08;
       }
@@ -1030,10 +1135,10 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
       }
 
       if (rowerGroup.visible) {
-        hips.getWorldPosition(tempV1);
+        activeHip.getWorldPosition(tempV1);
         rowerSeat.position.z = tempV1.z;
-        palmMarkerL.getWorldPosition(tempV1);
-        palmMarkerR.getWorldPosition(tempV2);
+        activePalmL.getWorldPosition(tempV1);
+        activePalmR.getWorldPosition(tempV2);
         rowerHandle.position.addVectors(tempV1, tempV2).multiplyScalar(0.5);
         rowerWheel.rotation.x += dt * 11;
       }
@@ -1051,17 +1156,17 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
       if (basketBall.visible) {
         if (pose.contraction01 > 0.78) {
           const arcT = (pose.contraction01 - 0.78) / 0.22;
-          palmMarkerR.getWorldPosition(tempV1);
+          activePalmR.getWorldPosition(tempV1);
           basketBall.position.set(tempV1.x, tempV1.y + 0.12 + arcT * 0.55, tempV1.z + arcT * 0.65);
         } else {
-          palmMarkerR.getWorldPosition(tempV1);
+          activePalmR.getWorldPosition(tempV1);
           basketBall.position.set(tempV1.x, tempV1.y + 0.08, tempV1.z + 0.06);
         }
       }
 
       if (ropeLine.visible) {
-        palmMarkerL.getWorldPosition(tempV1);
-        palmMarkerR.getWorldPosition(tempV2);
+        activePalmL.getWorldPosition(tempV1);
+        activePalmR.getWorldPosition(tempV2);
         const attr = ropeLineGeo.getAttribute("position") as THREE.BufferAttribute;
         const angle = phase01 * Math.PI * 2;
         const sagY = -Math.cos(angle) * 1.15;
@@ -1157,14 +1262,13 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
     return () => {
       disposed = true;
       requestRenderRef.current = null;
-      syncGlbMoveRef.current = null;
+      loadAvatarRef.current = null;
       document.removeEventListener("visibilitychange", onVisibility);
       gsap.killTweensOf(camRig);
       if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
-      if (mixerRef.current) {
-        mixerRef.current.stopAllAction();
-        mixerRef.current = null;
+      for (const rig of Object.values(tripoRigCache)) {
+        rig?.dispose();
       }
       for (const g of disposeGeos) g.dispose();
       for (const m of disposeMats) m.dispose();
@@ -1209,6 +1313,33 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {/* Sélecteur Avatar Coach Homme / Femme */}
+          <div
+            role="group"
+            aria-label="Choisir l'avatar du coach 3D"
+            className="inline-flex rounded-lg border border-slate-700 bg-slate-800/90 p-0.5"
+          >
+            {(
+              [
+                { id: "male", label: "Homme" },
+                { id: "female", label: "Femme" },
+              ] as Array<{ id: CoachAvatarGender; label: string }>
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => selectAvatarGender(opt.id)}
+                className={`rounded-md px-2 py-1 text-[10px] font-bold transition ${
+                  avatarGender === opt.id
+                    ? "bg-emerald-500 text-slate-950"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             onClick={() => setSpeed((s) => (s === 1 ? 0.5 : 1))}
@@ -1234,10 +1365,6 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
             onClick={() => {
               animClockRef.current = { elapsedSec: 0, prevRep: 1 };
               setRepCount(1);
-              if (activeActionRef.current && mixerRef.current) {
-                activeActionRef.current.reset();
-                mixerRef.current.update(0);
-              }
               requestRenderRef.current?.();
             }}
             title="Redémarrer la répétition"
@@ -1308,7 +1435,7 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
           </span>
           {usingTripoHd && (
             <span className="rounded-full border border-sky-400/45 bg-sky-500/20 px-2 py-0.5 text-[10px] font-extrabold text-sky-200 backdrop-blur">
-              Coach 3D HD
+              Coach 3D HD · {avatarGender === "female" ? "Femme" : "Homme"}
             </span>
           )}
           <span className="hidden sm:inline-block rounded-full bg-slate-950/75 px-2 py-0.5 text-[10px] text-slate-400">

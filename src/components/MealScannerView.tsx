@@ -373,7 +373,11 @@ export function MealScannerView({
       });
       if (!res.ok) throw new Error("Erreur d'analyse serveur");
       const json = await res.json();
-      if (hasPhoto && json.analysisProvider === "openai-vision") {
+      if (
+        hasPhoto &&
+        (json.analysisProvider === "gemini-vision" ||
+          json.analysisProvider === "openai-vision")
+      ) {
         onRecordVisionScan();
       }
       const nextDraft: ScannerDraftPayload = {
@@ -574,7 +578,11 @@ export function MealScannerView({
       });
       if (!res.ok) return;
       const json = await res.json();
-      if (hasSavedPhoto && json.analysisProvider === "openai-vision") {
+      if (
+        hasSavedPhoto &&
+        (json.analysisProvider === "gemini-vision" ||
+          json.analysisProvider === "openai-vision")
+      ) {
         onRecordVisionScan();
       }
       const newRev: AnalysisRevision = {
@@ -1252,9 +1260,11 @@ export function MealScannerView({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <span className="text-[10px] uppercase tracking-wide text-emerald-300 font-bold">
-                {activeDraftResult.analysisProvider === "openai-vision"
+                {activeDraftResult.analysisProvider === "gemini-vision" ||
+                activeDraftResult.analysisProvider === "openai-vision"
                   ? "Vision · Ciqual"
-                  : activeDraftResult.analysisProvider === "openai-text"
+                  : activeDraftResult.analysisProvider === "gemini-text" ||
+                      activeDraftResult.analysisProvider === "openai-text"
                     ? "Écrit · Ciqual"
                     : "Ciqual"} · {Math.round(activeDraftResult.confidence * 100)}%
               </span>

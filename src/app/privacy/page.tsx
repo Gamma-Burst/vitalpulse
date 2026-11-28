@@ -21,7 +21,7 @@ export default function PrivacyPage() {
             Retour à FolloWeight
           </Link>
           <span className="text-[11px] text-slate-400">
-            Mise à jour : 27 novembre 2026
+            Mise à jour : 28 novembre 2026
           </span>
         </div>
 
@@ -76,7 +76,10 @@ export default function PrivacyPage() {
             <p>
               Lorsque vous déclenchez volontairement une fonctionnalité d&apos;analyse IA (Coach{" "}
               <strong>FW AI</strong>, <strong>Scanner Plat</strong>, <strong>Frigo &amp; Recettes</strong>,{" "}
-              <strong>Capture montre</strong> ou <strong>Bilan sanguin assisté</strong>), une requête chiffrée HTTPS est transmise ponctuellement à l&apos;API OpenAI uniquement pour produire votre réponse. Ces requêtes API ne sont pas utilisées pour entraîner des modèles publics.
+              <strong>Capture montre</strong> ou <strong>Bilan sanguin assisté</strong>), une requête chiffrée HTTPS est transmise ponctuellement à l&apos;API{" "}
+              <strong>Google Gemini</strong> (moteur principal, avec recherche Web{" "}
+              <strong>Google Search</strong> sélective lorsque une information externe est demandée à FW AI), et uniquement en secours automatique à l&apos;API{" "}
+              <strong>OpenAI</strong> en cas d&apos;indisponibilité temporaire. Ces requêtes API ne sont pas utilisées pour entraîner des modèles publics.
             </p>
             <p>
               Le lecteur de code-barres interroge la base publique{" "}

@@ -5,6 +5,11 @@ import {
   parseFrenchBloodReportText,
 } from "@/lib/blood-panel-engine";
 import {
+  callGeminiJson,
+  getGeminiApiKey,
+  parseGeminiJsonSafe,
+} from "@/lib/gemini-client";
+import {
   BloodBiomarkerKey,
   BloodMarkerInput,
   BloodPanelContext,
@@ -52,80 +57,106 @@ export async function POST(req: NextRequest) {
     const sex: Sex = body?.profile?.sex === "female" ? "female" : "male";
 
     let extractedMarkers: BloodMarkerInput[] = [];
-    let provider: "openai-assisted" | "clinical-deterministic" = "clinical-deterministic";
+    let provider: "gemini-assisted" | "openai-assisted" | "clinical-deterministic" =
+      "clinical-deterministic";
 
+    const geminiKey = getGeminiApiKey();
     const apiKey = process.env.OPENAI_API_KEY;
     const model = process.env.OPENAI_VISION_MODEL || "gpt-4o-mini";
 
-    if (apiKey && (isRasterImageDataUrl(imageBase64) || rawText.length >= 12)) {
-      try {
-        const prompt = [
-          `Tu extrais UNIQUEMENT les valeurs numériques présentes sur ce compte-rendu de biologie médicale (sans jamais inventer de donnée manquante).`,
-          rawText ? `Texte fourni : """${rawText}"""` : "Lis attentivement l'image du bilan sanguin.",
-          `Clés autorisées : ${Object.keys(BIOMARKER_CATALOG).join(", ")}.`,
-          `Réponds STRICTEMENT en JSON valide : { "markers": [{ "key": "...", "rawValue": number, "unit": "g/L | mmol/L | % | mUI/L | mg/L | µmol/L | UI/L | G/L | ng/mL | pg/mL | g/dL" }] }`,
-        ].join("\n");
+    const normalizeMarkersList = (rawList: unknown[]): BloodMarkerInput[] =>
+      rawList
+        .filter(
+          (m): m is Record<string, unknown> =>
+            Boolean(m) &&
+            typeof (m as Record<string, unknown>).key === "string" &&
+            String((m as Record<string, unknown>).key) in BIOMARKER_CATALOG &&
+            Number.isFinite(Number((m as Record<string, unknown>).rawValue)) &&
+            Number((m as Record<string, unknown>).rawValue) > 0
+        )
+        .map((m) => ({
+          key: m.key as BloodBiomarkerKey,
+          rawValue: Number(m.rawValue),
+          unit: String(
+            m.unit || BIOMARKER_CATALOG[m.key as BloodBiomarkerKey].canonicalUnit
+          ),
+        }));
 
-        const contentParts: Array<Record<string, unknown>> = [{ type: "text", text: prompt }];
-        if (isRasterImageDataUrl(imageBase64)) {
-          contentParts.push({
-            type: "image_url",
-            image_url: { url: imageBase64, detail: "high" },
-          });
-        }
+    if ((geminiKey || apiKey) && (isRasterImageDataUrl(imageBase64) || rawText.length >= 12)) {
+      const prompt = [
+        `Tu extrais UNIQUEMENT les valeurs numériques présentes sur ce compte-rendu de biologie médicale (sans jamais inventer de donnée manquante).`,
+        rawText ? `Texte fourni : """${rawText}"""` : "Lis attentivement l'image du bilan sanguin.",
+        `Clés autorisées : ${Object.keys(BIOMARKER_CATALOG).join(", ")}.`,
+        `Réponds STRICTEMENT en JSON valide : { "markers": [{ "key": "...", "rawValue": number, "unit": "g/L | mmol/L | % | mUI/L | mg/L | µmol/L | UI/L | G/L | ng/mL | pg/mL | g/dL" }] }`,
+      ].join("\n");
+      const systemPrompt =
+        "Tu es un assistant d'extraction stricte de résultats biologiques médicaux. N'invente jamais de valeur.";
 
-        const oaRes = await fetch("https://api.openai.com/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            model,
+      if (geminiKey) {
+        try {
+          const gemRaw = await callGeminiJson({
+            systemPrompt,
+            userPrompt: prompt,
+            imageDataUrl: isRasterImageDataUrl(imageBase64) ? imageBase64 : undefined,
             temperature: 0.1,
-            response_format: { type: "json_object" },
-            messages: [
-              {
-                role: "system",
-                content:
-                  "Tu es un assistant d'extraction stricte de résultats biologiques médicaux. N'invente jamais de valeur.",
-              },
-              { role: "user", content: contentParts },
-            ],
-          }),
-          signal: AbortSignal.timeout(25000),
-        });
+            timeoutMs: 20000,
+          });
+          const parsed = gemRaw ? parseGeminiJsonSafe<{ markers?: unknown[] }>(gemRaw) : null;
+          if (parsed && Array.isArray(parsed.markers)) {
+            extractedMarkers = normalizeMarkersList(parsed.markers);
+            if (extractedMarkers.length > 0) {
+              provider = "gemini-assisted";
+            }
+          }
+        } catch (err) {
+          console.warn("Gemini blood extraction fallback to OpenAI:", err);
+        }
+      }
 
-        if (oaRes.ok) {
-          const oaJson = await oaRes.json();
-          const txt = oaJson?.choices?.[0]?.message?.content;
-          if (txt) {
-            const parsed = JSON.parse(txt);
-            if (Array.isArray(parsed.markers)) {
-              extractedMarkers = parsed.markers
-                .filter(
-                  (m: Record<string, unknown>) =>
-                    m &&
-                    typeof m.key === "string" &&
-                    m.key in BIOMARKER_CATALOG &&
-                    Number.isFinite(Number(m.rawValue)) &&
-                    Number(m.rawValue) > 0
-                )
-                .map((m: Record<string, unknown>) => ({
-                  key: m.key as BloodBiomarkerKey,
-                  rawValue: Number(m.rawValue),
-                  unit: String(
-                    m.unit || BIOMARKER_CATALOG[m.key as BloodBiomarkerKey].canonicalUnit
-                  ),
-                }));
-              if (extractedMarkers.length > 0) {
-                provider = "openai-assisted";
+      if (extractedMarkers.length === 0 && apiKey) {
+        try {
+          const contentParts: Array<Record<string, unknown>> = [{ type: "text", text: prompt }];
+          if (isRasterImageDataUrl(imageBase64)) {
+            contentParts.push({
+              type: "image_url",
+              image_url: { url: imageBase64, detail: "high" },
+            });
+          }
+
+          const oaRes = await fetch("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+              model,
+              temperature: 0.1,
+              response_format: { type: "json_object" },
+              messages: [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: contentParts },
+              ],
+            }),
+            signal: AbortSignal.timeout(25000),
+          });
+
+          if (oaRes.ok) {
+            const oaJson = await oaRes.json();
+            const txt = oaJson?.choices?.[0]?.message?.content;
+            if (txt) {
+              const parsed = JSON.parse(txt);
+              if (Array.isArray(parsed.markers)) {
+                extractedMarkers = normalizeMarkersList(parsed.markers);
+                if (extractedMarkers.length > 0) {
+                  provider = "openai-assisted";
+                }
               }
             }
           }
+        } catch (err) {
+          console.warn("OpenAI blood extraction fallback:", err);
         }
-      } catch (err) {
-        console.warn("OpenAI blood extraction fallback:", err);
       }
     }
 

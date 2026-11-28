@@ -1,0 +1,10 @@
+{
+  "operation": "rig",
+  "params": {
+    "input": "87fcbbf6-b503-40c0-a568-a4000876e6f1",
+    "model": "v1.0-20240301",
+    "rig_type": "biped",
+    "spec": "tripo",
+    "out_format": "glb"
+  }
+}

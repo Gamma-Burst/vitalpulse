@@ -594,7 +594,7 @@ export function evaluateBloodPanelDeterministically(params: {
   context: BloodPanelContext;
   age: number;
   sex: Sex;
-  provider?: "openai-assisted" | "clinical-deterministic";
+  provider?: "gemini-assisted" | "openai-assisted" | "clinical-deterministic";
 }): BloodPanelAnalysis {
   const { markers, context, age, sex, provider = "clinical-deterministic" } = params;
 

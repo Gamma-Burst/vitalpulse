@@ -218,7 +218,12 @@ export interface MealEntry {
   dishTitle: string;
   summaryFr: string;
   confidence: number; // 0..1
-  analysisProvider: "openai-vision" | "openai-text" | "ciqual-deterministic";
+  analysisProvider:
+    | "gemini-vision"
+    | "gemini-text"
+    | "openai-vision"
+    | "openai-text"
+    | "ciqual-deterministic";
   caloriesCentral: number;
   caloriesMin: number;
   caloriesMax: number;
@@ -271,7 +276,7 @@ export interface FridgeScanSession {
   userNotes: string;
   detectedIngredients: FridgeIngredient[];
   recipes: StepByStepRecipe[];
-  provider: "openai-vision" | "ciqual-deterministic";
+  provider: "gemini-vision" | "openai-vision" | "ciqual-deterministic";
 }
 
 export type StepSource = "health_connect" | "web_motion_sensor" | "manual";
@@ -580,7 +585,7 @@ export interface BloodPanelAnalysis {
   priorityNutritionTips: string[];
   priorityExerciseTips: string[];
   doctorQuestions: string[];
-  provider: "openai-assisted" | "clinical-deterministic";
+  provider: "gemini-assisted" | "openai-assisted" | "clinical-deterministic";
 }
 
 export interface BloodPanelEntry {
@@ -640,7 +645,7 @@ export interface FwAiMessage {
   role: "user" | "assistant";
   content: string;
   createdAt: string;
-  provider?: "openai-fw-ai" | "clinical-deterministic";
+  provider?: "gemini-fw-ai" | "openai-fw-ai" | "clinical-deterministic";
   quickActions?: string[];
   webSearchUsed?: boolean;
   sources?: FwAiWebSource[];

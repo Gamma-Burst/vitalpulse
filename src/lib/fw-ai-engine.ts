@@ -70,7 +70,7 @@ export interface FwAiContextPayload {
 export interface FwAiReplyResult {
   replyFr: string;
   quickActions: string[];
-  provider: "openai-fw-ai" | "clinical-deterministic";
+  provider: "gemini-fw-ai" | "openai-fw-ai" | "clinical-deterministic";
   safetyGuardTriggered: boolean;
   webSearchUsed?: boolean;
   sources?: FwAiWebSource[];

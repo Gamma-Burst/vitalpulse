@@ -346,7 +346,7 @@ export function FwAiCoachView({
               >
                 <p className="whitespace-pre-line">{m.content}</p>
 
-                {!isUser && (m.webSearchUsed || (m.sources?.length ?? 0) > 0 || m.provider === "openai-fw-ai") && (
+                {!isUser && (m.webSearchUsed || (m.sources?.length ?? 0) > 0 || m.provider === "gemini-fw-ai" || m.provider === "openai-fw-ai") && (
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {m.webSearchUsed || (m.sources?.length ?? 0) > 0 ? (
                       <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/35 bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-300">

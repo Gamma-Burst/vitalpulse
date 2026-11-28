@@ -10,7 +10,7 @@ import {
 } from "@/lib/exercise-biomechanics";
 import { AnatomicalMuscleMap } from "@/components/coach/AnatomicalMuscleMap";
 import { MiniExerciseAvatar } from "@/components/coach/MiniExerciseAvatar";
-import { ExerciseDefinition } from "@/types/vitalpulse";
+import { ExerciseDefinition, Sex } from "@/types/vitalpulse";
 
 const ExerciseCoach3D = dynamic(
   () => import("@/components/coach/ExerciseCoach3D").then((m) => m.ExerciseCoach3D),
@@ -29,11 +29,13 @@ type StageTab = "coach_3d" | "anatomy" | "reference_photos";
 export interface ExerciseVisualStageProps {
   exercise: ExerciseDefinition;
   initialMoveIndex?: number;
+  profileSex?: Sex;
 }
 
 export function ExerciseVisualStage({
   exercise,
   initialMoveIndex = 0,
+  profileSex,
 }: ExerciseVisualStageProps) {
   const spec = useMemo(() => getExerciseVisualSpec(exercise), [exercise]);
   const [activeTab, setActiveTab] = useState<StageTab>("coach_3d");
@@ -171,6 +173,7 @@ export function ExerciseVisualStage({
           {!webglFailed ? (
             <ExerciseCoach3D
               move={currentMove}
+              defaultAvatarGender={profileSex === "female" ? "female" : "male"}
               onWebGLUnavailable={() => setWebglFailed(true)}
             />
           ) : (
