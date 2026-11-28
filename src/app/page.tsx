@@ -1072,7 +1072,7 @@ export default function VitalPulseApp() {
         {/* Main Content */}
         <div className="flex-1 min-w-0">
           {/* Topbar Mobile Épurée */}
-          <header className="lg:hidden sticky top-0 z-30 bg-[var(--vp-surface-glass)] backdrop-blur-md border-b border-slate-500/15 px-3 py-2 flex items-center justify-between gap-2">
+          <header className="lg:hidden sticky top-0 z-30 vp-mobile-header bg-[var(--vp-surface-glass)] backdrop-blur-md border-b border-slate-500/15 px-3 pb-2 flex items-center justify-between gap-2">
             <FolloWeightLogo size={28} showWordmark={true} subtitle="" compactMobileWordmark />
 
             <div className="flex items-center gap-1.5 shrink-0">
@@ -1145,34 +1145,13 @@ export default function VitalPulseApp() {
                 <button
                   type="button"
                   onClick={() => {
-                    setScannerEntryMode("text");
-                    setActiveTab("scanner");
-                  }}
-                  className={`relative overflow-hidden rounded-xl py-2 px-1 transition ${
-                    activeTab === "scanner" && scannerEntryMode === "text"
-                      ? "text-slate-950"
-                      : "text-emerald-300"
-                  }`}
-                >
-                  {activeTab === "scanner" && scannerEntryMode === "text" && (
-                    <motion.span
-                      layoutId="plate-subnav-pill"
-                      transition={SPRING_PILL}
-                      className="absolute inset-0 rounded-xl bg-emerald-500"
-                    />
-                  )}
-                  <span className="relative z-10">Par écrit</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
                     setScannerEntryMode("photo");
                     setActiveTab("scanner");
                   }}
                   className={`relative overflow-hidden rounded-xl py-2 px-1 transition ${
                     activeTab === "scanner" && scannerEntryMode === "photo"
                       ? "text-slate-950"
-                      : "text-slate-300"
+                      : "text-emerald-300"
                   }`}
                 >
                   {activeTab === "scanner" && scannerEntryMode === "photo" && (
@@ -1182,7 +1161,28 @@ export default function VitalPulseApp() {
                       className="absolute inset-0 rounded-xl bg-emerald-500"
                     />
                   )}
-                  <span className="relative z-10">Photo Plat</span>
+                  <span className="relative z-10">Photo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScannerEntryMode("text");
+                    setActiveTab("scanner");
+                  }}
+                  className={`relative overflow-hidden rounded-xl py-2 px-1 transition ${
+                    activeTab === "scanner" && scannerEntryMode === "text"
+                      ? "text-slate-950"
+                      : "text-slate-300"
+                  }`}
+                >
+                  {activeTab === "scanner" && scannerEntryMode === "text" && (
+                    <motion.span
+                      layoutId="plate-subnav-pill"
+                      transition={SPRING_PILL}
+                      className="absolute inset-0 rounded-xl bg-emerald-500"
+                    />
+                  )}
+                  <span className="relative z-10">Écrit</span>
                 </button>
                 <button
                   type="button"
@@ -1290,35 +1290,30 @@ export default function VitalPulseApp() {
                 </div>
               </div>
             )}
-            {fastingBannerAlert && (
+            {fastingBannerAlert && activeTab !== "dashboard" && (
               <div
                 role="status"
                 aria-live="polite"
-                className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-400/50 bg-emerald-500/15 px-4 py-3 text-xs shadow-lg"
+                className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-xs"
               >
-                <div className="min-w-0 flex-1">
-                  <p className="font-extrabold text-emerald-200">{fastingBannerAlert.title}</p>
-                  <p className="mt-0.5 text-slate-100">{fastingBannerAlert.body}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigateToTab("fasting");
-                      setFastingBannerAlert(null);
-                    }}
-                    className="rounded-xl bg-emerald-500 px-3 py-1.5 font-bold text-slate-950 hover:bg-emerald-400"
-                  >
-                    Voir minuteur
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFastingBannerAlert(null)}
-                    className="rounded-xl border border-white/15 px-2.5 py-1.5 font-semibold text-slate-200 hover:bg-white/10"
-                  >
-                    Fermer
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigateToTab("fasting");
+                    setFastingBannerAlert(null);
+                  }}
+                  className="min-w-0 flex-1 truncate text-left font-bold text-emerald-200 hover:underline"
+                >
+                  {fastingBannerAlert.title}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Fermer l'alerte jeûne"
+                  onClick={() => setFastingBannerAlert(null)}
+                  className="shrink-0 rounded-lg px-2 py-0.5 text-slate-300 hover:bg-white/10"
+                >
+                  ×
+                </button>
               </div>
             )}
             <AnimatePresence mode="wait" initial={false}>
@@ -1440,6 +1435,10 @@ export default function VitalPulseApp() {
                   setScannerEntryMode("text");
                   navigateToTab("scanner");
                 }}
+                onOpenPhotoMeal={() => {
+                  setScannerEntryMode("photo");
+                  navigateToTab("scanner");
+                }}
               />
             )}
 
@@ -1453,6 +1452,7 @@ export default function VitalPulseApp() {
                 preferredFasting={state.profile.preferredFasting}
                 highlightedMealId={highlightedMealId}
                 entryMode={scannerEntryMode}
+                isDemoProfile={Boolean(state.profile.isDemoProfile)}
                 bmrKcal={anthro.bmrKcal}
                 todayIntakeKcal={todayBalance.intakeKcal}
                 totalExpenditureKcal={todayBalance.totalExpenditureKcal}

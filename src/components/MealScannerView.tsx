@@ -85,6 +85,7 @@ interface MealScannerViewProps {
   preferredFasting?: FastingProtocolId;
   highlightedMealId?: string | null;
   entryMode?: "photo" | "text";
+  isDemoProfile?: boolean;
   bmrKcal?: number;
   todayIntakeKcal?: number;
   totalExpenditureKcal?: number;
@@ -186,6 +187,7 @@ export function MealScannerView({
   preferredFasting,
   highlightedMealId,
   entryMode = "photo",
+  isDemoProfile = false,
   bmrKcal,
   todayIntakeKcal = 0,
   totalExpenditureKcal,
@@ -272,6 +274,8 @@ export function MealScannerView({
   const [selectedMeal, setSelectedMeal] = useState<MealEntry | null>(null);
   const [editNotes, setEditNotes] = useState("");
   const [showSamples, setShowSamples] = useState(false);
+  const [showPhotoOptions, setShowPhotoOptions] = useState(false);
+  const [showResultDetails, setShowResultDetails] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [reanalyzing, setReanalyzing] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -615,32 +619,24 @@ export function MealScannerView({
 
   return (
     <div className="space-y-6">
-      {/* Zone Capture Photo + Textbox en dessous */}
+      {/* Zone Capture Photo + Précisions lean */}
       <div className="vp-card-accent p-4 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-              {scannerTab === "text" ? (
-                <PenLine className="w-5 h-5 text-emerald-400" />
-              ) : (
-                <Camera className="w-5 h-5 text-emerald-400" />
-              )}
-              {scannerTab === "text"
-                ? "Repas par écrit (100 % Gratuit & Illimité)"
-                : "Scanner un plat préparé (Photo + Précisions texte)"}
-            </h2>
-            <p className="text-xs text-slate-300 mt-0.5">
-              {scannerTab === "text"
-                ? "Décrivez simplement ce que vous avez mangé (ex : deux œufs durs et des bacon en morceaux) : estimation instantanée gratuite sans compter dans vos scans photo."
-                : "La Vision détecte les aliments et votre zone de texte juste en dessous corrige les huiles, sauces, poids et cuissons invisibles."}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg sm:text-xl font-extrabold text-white flex items-center gap-2">
+            {scannerTab === "text" ? (
+              <PenLine className="w-5 h-5 text-emerald-400" />
+            ) : (
+              <Camera className="w-5 h-5 text-emerald-400" />
+            )}
+            {scannerTab === "text" ? "Repas par écrit" : "Photo du plat"}
+          </h2>
+
+          <div className="flex shrink-0 items-center gap-1.5">
             {scannerTab === "photo" && (
               <button
                 type="button"
                 onClick={() => onOpenSubscriptionModal()}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
                   visionQuota.isPlus
                     ? "border-amber-400/40 bg-amber-500/15 text-amber-200"
                     : visionQuota.allowed
@@ -651,28 +647,30 @@ export function MealScannerView({
                 {visionQuota.isPlus ? (
                   <>
                     <Crown className="w-3.5 h-3.5" />
-                    FW+ · 80 IA/j
+                    FW+
                   </>
                 ) : (
                   <>
                     <Sparkles className="w-3.5 h-3.5" />
-                    Découverte : {visionQuota.remaining}/{visionQuota.limit} scans photo · FW+
+                    {visionQuota.remaining}/{visionQuota.limit} scans
                   </>
                 )}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setShowSamples((v) => !v)}
-              className="px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700 text-xs text-slate-300 hover:border-emerald-400/50"
-            >
-              {showSamples ? "Masquer exemples ▲" : "Exemples démo ▾"}
-            </button>
+            {isDemoProfile && (
+              <button
+                type="button"
+                onClick={() => setShowSamples((v) => !v)}
+                className="px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[11px] text-slate-300 hover:border-emerald-400/50"
+              >
+                {showSamples ? "Masquer ▲" : "Exemples ▾"}
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Onglets : Photo du plat | Par écrit (Gratuit) | Code-barres EAN */}
-        <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-500/25 bg-slate-900/75 p-1.5 text-xs font-extrabold">
+        {/* Onglets Desktop uniquement (sur mobile, Segmented Sub-Nav unique en haut dans page.tsx) */}
+        <div className="hidden lg:grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-500/25 bg-slate-900/75 p-1.5 text-xs font-extrabold">
           <button
             type="button"
             onClick={() => {
@@ -701,7 +699,7 @@ export function MealScannerView({
             }`}
           >
             <PenLine className="w-3.5 h-3.5" />
-            <span className="truncate">Par écrit (Gratuit)</span>
+            <span className="truncate">Écrit (Gratuit)</span>
           </button>
           <button
             type="button"
@@ -789,48 +787,48 @@ export function MealScannerView({
         />
 
         {scannerTab === "photo" && (
-          <div className="rounded-2xl border border-dashed border-emerald-400/35 bg-slate-950/60 p-4 flex flex-col items-center justify-center gap-3">
+          <div className="rounded-2xl border border-dashed border-emerald-400/35 bg-slate-950/60 p-4 flex flex-col items-center justify-center gap-2.5">
             {photoDataUrl ? (
-              <div className="w-full max-w-md space-y-2">
+              <div className="w-full max-w-md space-y-2.5">
                 <img
                   src={photoDataUrl}
                   alt="Aperçu du plat à analyser"
-                  className="w-full max-h-64 object-cover rounded-xl border border-slate-700"
+                  className="w-full max-h-60 object-cover rounded-xl border border-slate-700"
                 />
                 <div className="flex justify-center gap-2">
                   <button
                     type="button"
                     onClick={() => cameraInputRef.current?.click()}
-                    className="px-3 py-1.5 rounded-lg bg-slate-800 text-xs text-white"
+                    className="px-3.5 py-1.5 rounded-xl bg-slate-800 text-xs font-bold text-white"
                   >
-                    Reprendre photo
+                    Reprendre
                   </button>
                   <button
                     type="button"
                     onClick={() => setPhotoDataUrl("")}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 text-xs text-slate-400"
+                    className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-xs font-semibold text-slate-400"
                   >
-                    Retirer l&apos;image
+                    Retirer
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="flex flex-wrap items-center justify-center gap-3 py-3">
+              <div className="flex w-full max-w-sm flex-col items-center gap-2.5 py-2">
                 <button
                   type="button"
                   onClick={() => cameraInputRef.current?.click()}
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm transition"
+                  className="inline-flex w-full items-center justify-center gap-2.5 px-5 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-sm transition"
                 >
-                  <Camera className="w-4 h-4" />
-                  Prendre une photo du plat
+                  <Camera className="w-5 h-5" />
+                  Prendre une photo
                 </button>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-medium text-xs sm:text-sm border border-slate-700 transition"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white underline-offset-4 hover:underline transition"
                 >
-                  <Upload className="w-4 h-4" />
-                  Importer depuis galerie
+                  <Upload className="w-3.5 h-3.5" />
+                  Importer depuis la galerie
                 </button>
               </div>
             )}
@@ -853,14 +851,10 @@ export function MealScannerView({
           return (
             <div className="space-y-3">
               {fastedSlotsList.length > 0 && (
-                <div className="rounded-xl border border-violet-400/30 bg-violet-500/10 px-3 py-2 text-xs text-violet-100">
-                  Jeûne <strong>{fastedSlotsList[0] ? fastingSlotStatuses[fastedSlotsList[0].key].protocolBadge : ""}</strong> actif
-                  {fastedSlotsList[0] && fastingSlotStatuses[fastedSlotsList[0].key].eatingWindowLabel
-                    ? ` (${fastingSlotStatuses[fastedSlotsList[0].key].eatingWindowLabel})`
-                    : ""}{" "}
-                  · <strong>{fastedSlotsList.map((s) => s.label).join(", ")}</strong> automatiquement marqué{" "}
-                  <strong>Néant (0 kcal)</strong>. Chaque repas conserve son propre texte sans se copier sur les autres.
-                </div>
+                <p className="rounded-xl border border-violet-400/25 bg-violet-500/10 px-3 py-1.5 text-[11px] text-violet-200">
+                  Jeûne {fastedSlotsList[0] ? fastingSlotStatuses[fastedSlotsList[0].key].protocolBadge : ""} :{" "}
+                  <strong>{fastedSlotsList.map((s) => s.shortLabel).join(", ")}</strong> en Néant (0 kcal).
+                </p>
               )}
 
               <div className="grid grid-cols-4 gap-2">
@@ -929,7 +923,7 @@ export function MealScannerView({
               {activeSlotMeals.length > 0 && (
                 <div className="space-y-1.5 rounded-xl border border-emerald-400/30 bg-slate-950/75 p-3">
                   <div className="flex items-center justify-between text-xs font-bold text-emerald-300">
-                    <span>Déjà enregistré aujourd&apos;hui dans {activeSlotSpec.label}</span>
+                    <span>Déjà enregistré ({activeSlotSpec.shortLabel})</span>
                     <span className="tabular-nums">
                       {activeSlotMeals.reduce((s, m) => s + Math.round(m.caloriesCentral), 0)} kcal
                     </span>
@@ -963,18 +957,15 @@ export function MealScannerView({
               )}
 
               {isSlotBlockedByFast ? (
-                <div className="space-y-2.5 rounded-2xl border border-violet-400/35 bg-slate-950/85 p-4 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-extrabold text-white text-sm">
+                <div className="space-y-2 rounded-2xl border border-violet-400/35 bg-slate-950/85 p-3.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-extrabold text-white">
                       {activeSlotSpec.label} : Néant (0 kcal)
                     </p>
-                    <span className="rounded-full bg-violet-500/20 px-2.5 py-0.5 text-[10px] font-extrabold text-violet-200">
-                      {activeFastingStatus.pillBadgeFr ?? "Jeûne actif"}
+                    <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-[10px] font-bold text-violet-200">
+                      {activeFastingStatus.pillBadgeFr ?? "Jeûne"}
                     </span>
                   </div>
-                  <p className="text-slate-300 leading-relaxed">
-                    {activeFastingStatus.reasonFr} Vous n&apos;avez rien à saisir ici : les autres créneaux restent totalement indépendants.
-                  </p>
                   <button
                     type="button"
                     onClick={() =>
@@ -982,18 +973,18 @@ export function MealScannerView({
                     }
                     className="rounded-xl border border-slate-600/70 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-emerald-400"
                   >
-                    J&apos;ai quand même mangé sur ce créneau
+                    J&apos;ai mangé sur ce créneau
                   </button>
                 </div>
               ) : (
                 <>
                   <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2">
                       <label
                         htmlFor="meal-user-notes"
                         className="block text-xs font-semibold text-emerald-300"
                       >
-                        Repas pour : {activeSlotSpec.label} (100 % gratuit, indépendant des autres repas)
+                        {activeSlotSpec.label}
                       </label>
                       {activeNotes.trim().length > 0 && (
                         <button
@@ -1005,13 +996,13 @@ export function MealScannerView({
                           }}
                           className="text-[11px] font-semibold text-slate-400 hover:text-rose-300"
                         >
-                          Effacer ce repas
+                          Effacer
                         </button>
                       )}
                     </div>
                     <ImeSafeTextarea
                       id="meal-user-notes"
-                      rows={4}
+                      rows={3}
                       value={activeNotes}
                       onValueChange={(val) => {
                         setTextNotesBySlot((prev) => ({ ...prev, [mealType]: val }));
@@ -1036,76 +1027,147 @@ export function MealScannerView({
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    <div>
-                      <label className="text-slate-400 block mb-1">
-                        Taille assiette : <strong className="text-white">{plateDiameterCm} cm</strong>
+                  <div className="space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-slate-300 font-semibold">
+                        Portion mangée : <strong className="text-emerald-300">{portionEatenPct} %</strong>
                       </label>
-                      <input
-                        type="range"
-                        min={20}
-                        max={32}
-                        value={plateDiameterCm}
-                        onChange={(e) => setPlateDiameterCm(Number(e.target.value))}
-                        className="w-full accent-emerald-400"
-                      />
+                      <div className="flex items-center gap-1.5">
+                        {[50, 75, 100].map((pct) => (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() => setPortionEatenPct(pct)}
+                            className={`rounded-lg px-2 py-1 text-[11px] font-bold tabular-nums transition ${
+                              portionEatenPct === pct
+                                ? "bg-emerald-500 text-slate-950"
+                                : "bg-slate-900 border border-slate-700 text-slate-300"
+                            }`}
+                          >
+                            {pct}%
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                    <div>
-                      <label className="text-slate-400 block mb-1">
-                        Portion mangée : <strong className="text-white">{portionEatenPct}%</strong>
-                      </label>
-                      <input
-                        type="range"
-                        min={25}
-                        max={150}
-                        step={5}
-                        value={portionEatenPct}
-                        onChange={(e) => setPortionEatenPct(Number(e.target.value))}
-                        className="w-full accent-emerald-400"
-                      />
-                    </div>
+                    <input
+                      type="range"
+                      min={25}
+                      max={150}
+                      step={5}
+                      value={portionEatenPct}
+                      onChange={(e) => setPortionEatenPct(Number(e.target.value))}
+                      className="w-full accent-emerald-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPhotoOptions((v) => !v)}
+                      className="text-[11px] font-semibold text-slate-400 hover:text-white"
+                    >
+                      {showPhotoOptions ? "− Masquer options" : `+ Options (assiette ${plateDiameterCm} cm)`}
+                    </button>
+                    {showPhotoOptions && (
+                      <div className="pt-1">
+                        <label className="text-slate-400 block mb-1">
+                          Taille assiette : <strong className="text-white">{plateDiameterCm} cm</strong>
+                        </label>
+                        <input
+                          type="range"
+                          min={20}
+                          max={32}
+                          value={plateDiameterCm}
+                          onChange={(e) => setPlateDiameterCm(Number(e.target.value))}
+                          className="w-full accent-emerald-400"
+                        />
+                      </div>
+                    )}
                   </div>
                 </>
               )}
             </div>
           );
         })() : (
-          <>
-            {/* TEXTBOX EN DESSOUS DE LA PHOTO */}
-            <div className="space-y-1.5">
-              <label
-                htmlFor="meal-user-notes"
-                className="block text-xs font-semibold text-emerald-300"
-              >
-                Informations supplémentaires sur le plat (en dessous de la photo) :
-              </label>
-              <ImeSafeTextarea
-                id="meal-user-notes"
-                rows={3}
-                value={userNotes}
-                onValueChange={setUserNotes}
-                placeholder="Ex : cuit avec 1 c.à.s d'huile d'olive, crème légère dans la sauce, 150 g de poulet, j'ai mangé les 3/4 de l'assiette..."
-                className="w-full rounded-xl bg-slate-950/90 border border-slate-700 focus:border-emerald-400 outline-none p-3 text-sm text-white placeholder:text-slate-500"
+          <div className="space-y-3">
+            {/* Portion mangée + Précisions en plus (Lean, sans surcharge) */}
+            <div className="space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-slate-200">
+                  Portion mangée : <strong className="text-emerald-300 tabular-nums">{portionEatenPct} %</strong>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {[50, 75, 100].map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => setPortionEatenPct(pct)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold tabular-nums transition ${
+                        portionEatenPct === pct
+                          ? "bg-emerald-500 text-slate-950"
+                          : "bg-slate-900 border border-slate-700 text-slate-300"
+                      }`}
+                    >
+                      {pct}%
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <input
+                type="range"
+                aria-label="Pourcentage du plat mangé"
+                min={25}
+                max={150}
+                step={5}
+                value={portionEatenPct}
+                onChange={(e) => setPortionEatenPct(Number(e.target.value))}
+                className="w-full accent-emerald-400"
               />
             </div>
 
-            {/* Paramètres d'échelle & repas */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div>
-                <label className="text-slate-400 block mb-1">Moment du repas</label>
-                <select
-                  value={mealType}
-                  onChange={(e) => setMealType(e.target.value as MealType)}
-                  className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-white"
-                >
-                  <option value="breakfast">Petit-déjeuner</option>
-                  <option value="lunch">Déjeuner</option>
-                  <option value="snack">Collation / Goûter</option>
-                  <option value="dinner">Dîner</option>
-                </select>
+            <div className="space-y-1">
+              <label
+                htmlFor="meal-user-notes"
+                className="block text-xs font-semibold text-slate-300"
+              >
+                Précisions (optionnel)
+              </label>
+              <ImeSafeTextarea
+                id="meal-user-notes"
+                rows={2}
+                value={userNotes}
+                onValueChange={setUserNotes}
+                placeholder="Huile, sauce, poids exact…"
+                className="w-full rounded-xl bg-slate-950/90 border border-slate-700 focus:border-emerald-400 outline-none px-3 py-2.5 text-sm text-white placeholder:text-slate-500"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-700/70 bg-slate-900/75 p-1 flex-1 min-w-[220px]">
+                {SCANNER_SLOT_ORDER.map((slot) => (
+                  <button
+                    key={slot.key}
+                    type="button"
+                    onClick={() => setMealType(slot.key)}
+                    className={`rounded-lg py-1.5 px-1 text-[11px] font-bold transition ${
+                      mealType === slot.key
+                        ? "bg-emerald-500 text-slate-950"
+                        : "text-slate-300 hover:text-white"
+                    }`}
+                  >
+                    {slot.shortLabel}
+                  </button>
+                ))}
               </div>
-              <div>
-                <label className="text-slate-400 block mb-1">
+              <button
+                type="button"
+                onClick={() => setShowPhotoOptions((v) => !v)}
+                className="shrink-0 text-[11px] font-semibold text-slate-400 hover:text-white px-2 py-1"
+              >
+                {showPhotoOptions ? "− Options" : `+ Assiette ${plateDiameterCm} cm`}
+              </button>
+            </div>
+
+            {showPhotoOptions && (
+              <div className="rounded-xl border border-slate-700/60 bg-slate-900/50 p-3 text-xs space-y-2">
+                <label className="text-slate-300 block">
                   Taille assiette : <strong className="text-white">{plateDiameterCm} cm</strong>
                 </label>
                 <input
@@ -1116,23 +1178,18 @@ export function MealScannerView({
                   onChange={(e) => setPlateDiameterCm(Number(e.target.value))}
                   className="w-full accent-emerald-400"
                 />
+                {!isDemoProfile && (
+                  <button
+                    type="button"
+                    onClick={() => setShowSamples((v) => !v)}
+                    className="text-[11px] font-semibold text-emerald-300 underline"
+                  >
+                    Tester avec un plat exemple
+                  </button>
+                )}
               </div>
-              <div>
-                <label className="text-slate-400 block mb-1">
-                  Portion mangée : <strong className="text-white">{portionEatenPct}%</strong>
-                </label>
-                <input
-                  type="range"
-                  min={25}
-                  max={150}
-                  step={5}
-                  value={portionEatenPct}
-                  onChange={(e) => setPortionEatenPct(Number(e.target.value))}
-                  className="w-full accent-emerald-400"
-                />
-              </div>
-            </div>
-          </>
+            )}
+          </div>
         )}
 
         {errorMsg && (
@@ -1181,213 +1238,206 @@ export function MealScannerView({
             type="button"
             onClick={() => void runAnalysis()}
             disabled={analyzing}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition disabled:opacity-60"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition disabled:opacity-60"
           >
             <Sparkles className={`w-4 h-4 ${analyzing ? "animate-spin" : ""}`} />
-            {analyzing ? "Analyse Vision + Ciqual en cours..." : "Analyser les calories, macros & santé"}
+            {analyzing ? "Calcul en cours..." : "Calculer les calories"}
           </button>
         )}
       </div>
 
-      {/* Résultat complet de l'analyse en cours */}
+      {/* Résultat Lean (essentiel d'abord, détails dépliables) */}
       {activeDraftResult && (
-        <div className="vp-card p-4 sm:p-6 space-y-4 border-emerald-500/40">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <span className="text-[11px] uppercase tracking-wide text-emerald-300 font-semibold">
+        <div className="vp-card p-4 sm:p-5 space-y-3.5 border-emerald-500/40">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <span className="text-[10px] uppercase tracking-wide text-emerald-300 font-bold">
                 {activeDraftResult.analysisProvider === "openai-vision"
-                  ? "OpenAI Vision + Ancrage ANSES Ciqual"
+                  ? "Vision · Ciqual"
                   : activeDraftResult.analysisProvider === "openai-text"
-                    ? "Estimation gratuite par écrit + ANSES Ciqual"
-                    : "Calcul gratuit ANSES Ciqual"} · Confiance {Math.round(activeDraftResult.confidence * 100)}%
+                    ? "Écrit · Ciqual"
+                    : "Ciqual"} · {Math.round(activeDraftResult.confidence * 100)}%
               </span>
-              <h3 className="text-xl font-bold text-white mt-0.5">{activeDraftResult.dishTitle}</h3>
-              <p className="text-xs text-slate-300 mt-1">{activeDraftResult.summaryFr}</p>
+              <h3 className="text-lg font-extrabold text-white mt-0.5 truncate">{activeDraftResult.dishTitle}</h3>
+              <p className="text-xs text-slate-300 mt-0.5 line-clamp-2">{activeDraftResult.summaryFr}</p>
             </div>
-            <div className="text-right">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Calories estimées
-              </div>
-              <div className="text-2xl font-bold text-emerald-300 tabular-nums">
+            <div className="text-right shrink-0">
+              <div className="text-2xl font-extrabold text-emerald-300 tabular-nums">
                 ~{activeDraftResult.caloriesCentral} kcal
               </div>
-              <div className="text-xs text-slate-400 tabular-nums">
-                Fourchette estimée : {activeDraftResult.caloriesMin} – {activeDraftResult.caloriesMax} kcal
+              <div className="text-[11px] text-slate-400 tabular-nums">
+                {activeDraftResult.caloriesMin}–{activeDraftResult.caloriesMax} kcal
               </div>
             </div>
           </div>
 
-          {bmrKcal !== undefined && totalExpenditureKcal !== undefined && (() => {
-            const proj = computeBmrDeficitBreakdown({
-              bmrKcal,
-              totalExpenditureKcal,
-              intakeKcal: todayIntakeKcal + activeDraftResult.caloriesCentral,
-            });
-            return (
-              <div className="rounded-xl border border-violet-400/30 bg-violet-500/10 p-3 text-xs space-y-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold text-violet-200">
-                    Impact Métabolisme de Base ({bmrKcal} kcal) &amp; Déficit
-                  </span>
-                  <span className="font-extrabold text-cyan-300 tabular-nums">
-                    Déficit total jour :{" "}
-                    {proj.netDeficitTotalKcal > 0
-                      ? `+${proj.netDeficitTotalKcal}`
-                      : proj.netDeficitTotalKcal}{" "}
-                    kcal
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-300">
-                  Total journée si ajouté :{" "}
-                  <strong className="text-white">{todayIntakeKcal + activeDraftResult.caloriesCentral} kcal</strong> · Écart vs MB seul :{" "}
-                  <strong className="text-violet-200">
-                    {proj.balanceVsBmrKcal >= 0 ? "+" : ""}
-                    {proj.balanceVsBmrKcal} kcal
-                  </strong>{" "}
-                  · {proj.zoneLabelFr}
-                </p>
-              </div>
-            );
-          })()}
+          {/* 3 Macros essentielles */}
+          <div className="grid grid-cols-3 gap-2 text-center text-xs">
+            <div className="rounded-xl bg-slate-900 p-2.5">
+              <span className="text-slate-400 block text-[11px]">Protéines</span>
+              <strong className="text-sm text-emerald-300 tabular-nums">{activeDraftResult.macros.proteinG} g</strong>
+            </div>
+            <div className="rounded-xl bg-slate-900 p-2.5">
+              <span className="text-slate-400 block text-[11px]">Glucides</span>
+              <strong className="text-sm text-sky-300 tabular-nums">{activeDraftResult.macros.carbsG} g</strong>
+            </div>
+            <div className="rounded-xl bg-slate-900 p-2.5">
+              <span className="text-slate-400 block text-[11px]">Lipides</span>
+              <strong className="text-sm text-amber-300 tabular-nums">{activeDraftResult.macros.fatG} g</strong>
+            </div>
+          </div>
 
-          {/* Clarificateur rapide 1-clic (Huiles & Sauces invisibles) */}
-          <div className="rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-2">
-            <p className="text-xs font-medium text-sky-200">
-              {activeDraftResult.smartClarifier.questionFr}
-            </p>
-            <div className="flex flex-wrap gap-2">
+          {/* Bouton Enregistrer immédiat + ajustement huile rapide */}
+          <button
+            type="button"
+            onClick={saveDraftToJournal}
+            className="inline-flex w-full items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            Enregistrer ({SCANNER_SLOT_ORDER.find((s) => s.key === activeDraftResult.mealType)?.shortLabel ?? activeDraftResult.mealType})
+          </button>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <div className="flex flex-wrap gap-1.5">
               {[
-                { id: "none" as const, label: "Aucune / Vapeur (0 kcal)" },
-                { id: "light_1tbsp" as const, label: "1 c.à.s huile / filet (+110 kcal)" },
-                { id: "rich_restaurant" as const, label: "Sauce / resto riche (+230 kcal)" },
+                { id: "none" as const, label: "Sans ajout" },
+                { id: "light_1tbsp" as const, label: "+1 c.à.s huile" },
+                { id: "rich_restaurant" as const, label: "+Sauce riche" },
               ].map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => applyQuickOilAdjustment(opt.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
                     activeDraftResult.smartClarifier.oilLevel === opt.id
-                      ? "bg-emerald-500 text-slate-950 font-semibold"
-                      : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                      ? "bg-emerald-500/25 border border-emerald-400/50 text-emerald-200"
+                      : "bg-slate-900 border border-slate-700/70 text-slate-300 hover:bg-slate-800"
                   }`}
                 >
                   {opt.label}
                 </button>
               ))}
             </div>
-          </div>
-
-          {/* Macros & Scores Santé */}
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 text-center text-xs">
-            <div className="rounded-xl bg-slate-900 p-2.5">
-              <span className="text-slate-400 block">Protéines</span>
-              <strong className="text-sm text-emerald-300">{activeDraftResult.macros.proteinG} g</strong>
-            </div>
-            <div className="rounded-xl bg-slate-900 p-2.5">
-              <span className="text-slate-400 block">Glucides</span>
-              <strong className="text-sm text-sky-300">{activeDraftResult.macros.carbsG} g</strong>
-            </div>
-            <div className="rounded-xl bg-slate-900 p-2.5">
-              <span className="text-slate-400 block">Lipides</span>
-              <strong className="text-sm text-amber-300">{activeDraftResult.macros.fatG} g</strong>
-            </div>
-            <div className="rounded-xl bg-slate-900 p-2.5">
-              <span className="text-slate-400 block">Fibres</span>
-              <strong className="text-sm text-lime-300">{activeDraftResult.macros.fiberG} g</strong>
-            </div>
-            <div className="rounded-xl bg-slate-900 p-2.5">
-              <span className="text-slate-400 block">
-                Sodium <InfoTip term="sodium_oms" />
-              </span>
-              <strong className="text-sm text-rose-300">{activeDraftResult.macros.sodiumMg} mg</strong>
-            </div>
-            <div className="rounded-xl bg-slate-900 p-2.5">
-              <span className="text-slate-400 block">
-                NOVA <InfoTip term="nova" /> · CG <InfoTip term="glycemic_load" />
-              </span>
-              <strong className="text-sm text-white">
-                {activeDraftResult.novaGroup} · {activeDraftResult.glycemicLoad}
-              </strong>
-            </div>
-          </div>
-
-          {/* Micronutriments */}
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-[11px] text-slate-300 bg-slate-900/50 rounded-xl p-3">
-            <span>Fer : <strong>{activeDraftResult.micronutrients.ironMg} mg</strong></span>
-            <span>Magnésium : <strong>{activeDraftResult.micronutrients.magnesiumMg} mg</strong></span>
-            <span>Calcium : <strong>{activeDraftResult.micronutrients.calciumMg} mg</strong></span>
-            <span>Potassium : <strong>{activeDraftResult.micronutrients.potassiumMg} mg</strong></span>
-            <span>Vit. C : <strong>{activeDraftResult.micronutrients.vitCMg} mg</strong></span>
-            <span>Vit. D : <strong>{activeDraftResult.micronutrients.vitDUg} µg</strong></span>
-          </div>
-
-          {/* Détail ingrédients éditable */}
-          {activeDraftResult.items.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-xs font-semibold text-slate-300">
-                Ingrédients détectés (ajustez les grammes si vous connaissez le poids exact) :
-              </p>
-              <div className="space-y-1.5">
-                {activeDraftResult.items.map((item, idx) => (
-                  <div
-                    key={`${item.name}-${idx}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900/80 px-3 py-2 text-xs"
-                  >
-                    <span className="text-white font-medium">{item.name}</span>
-                    <div className="flex items-center gap-3">
-                      <label className="inline-flex items-center gap-1 text-slate-400">
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={itemGramDrafts[idx] ?? String(item.grams)}
-                          onChange={(e) => {
-                            const cleaned = e.target.value.replace(/[^\d]/g, "");
-                            setItemGramDrafts((prev) => ({ ...prev, [idx]: cleaned }));
-                            if (!cleaned) return;
-                            const n = Number.parseInt(cleaned, 10);
-                            if (Number.isFinite(n) && n >= 5) {
-                              updateDraftItemGrams(idx, Math.min(1500, n));
-                            }
-                          }}
-                          onBlur={() => {
-                            const raw = itemGramDrafts[idx];
-                            setItemGramDrafts((prev) => {
-                              const next = { ...prev };
-                              delete next[idx];
-                              return next;
-                            });
-                            if (raw === undefined) return;
-                            const n = Number.parseInt(raw, 10);
-                            if (!Number.isFinite(n)) return;
-                            updateDraftItemGrams(idx, Math.min(1500, Math.max(5, n)));
-                          }}
-                          className="w-16 rounded bg-slate-950 border border-slate-700 px-2 py-1 text-white text-right tabular-nums"
-                        />
-                        g
-                      </label>
-                      <span className="text-emerald-300 font-semibold w-16 text-right tabular-nums">
-                        {item.kcal} kcal
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <span className="text-[11px] text-slate-400">
-              Satiété <InfoTip term="satiety_score" /> : {activeDraftResult.satietyScore}/100 · Score Santé : {activeDraftResult.healthScore}/100
-            </span>
             <button
               type="button"
-              onClick={saveDraftToJournal}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition"
+              onClick={() => setShowResultDetails((v) => !v)}
+              className="text-[11px] font-bold text-cyan-300 hover:underline"
             >
-              <CheckCircle2 className="w-4 h-4" />
-              Enregistrer dans le journal ({SCANNER_SLOT_ORDER.find((s) => s.key === activeDraftResult.mealType)?.shortLabel ?? activeDraftResult.mealType})
+              {showResultDetails ? "Masquer détails ▲" : "Détails & ingrédients ▾"}
             </button>
           </div>
+
+          {showResultDetails && (
+            <div className="space-y-3 border-t border-slate-500/20 pt-3">
+              {bmrKcal !== undefined && totalExpenditureKcal !== undefined && (() => {
+                const proj = computeBmrDeficitBreakdown({
+                  bmrKcal,
+                  totalExpenditureKcal,
+                  intakeKcal: todayIntakeKcal + activeDraftResult.caloriesCentral,
+                });
+                return (
+                  <div className="rounded-xl border border-violet-400/30 bg-violet-500/10 p-3 text-xs space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-violet-200">
+                        Impact Métabolisme ({bmrKcal} kcal)
+                      </span>
+                      <span className="font-extrabold text-cyan-300 tabular-nums">
+                        Déficit jour : {proj.netDeficitTotalKcal > 0 ? `+${proj.netDeficitTotalKcal}` : proj.netDeficitTotalKcal} kcal
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-300">
+                      Total : <strong className="text-white">{todayIntakeKcal + activeDraftResult.caloriesCentral} kcal</strong> · {proj.zoneLabelFr}
+                    </p>
+                  </div>
+                );
+              })()}
+
+              <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                <div className="rounded-xl bg-slate-900 p-2">
+                  <span className="text-slate-400 block text-[11px]">Fibres</span>
+                  <strong className="text-lime-300">{activeDraftResult.macros.fiberG} g</strong>
+                </div>
+                <div className="rounded-xl bg-slate-900 p-2">
+                  <span className="text-slate-400 block text-[11px]">
+                    Sodium <InfoTip term="sodium_oms" />
+                  </span>
+                  <strong className="text-rose-300">{activeDraftResult.macros.sodiumMg} mg</strong>
+                </div>
+                <div className="rounded-xl bg-slate-900 p-2">
+                  <span className="text-slate-400 block text-[11px]">
+                    NOVA <InfoTip term="nova" /> · CG <InfoTip term="glycemic_load" />
+                  </span>
+                  <strong className="text-white">
+                    {activeDraftResult.novaGroup} · {activeDraftResult.glycemicLoad}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-[11px] text-slate-300 bg-slate-900/50 rounded-xl p-2.5">
+                <span>Fer : <strong>{activeDraftResult.micronutrients.ironMg} mg</strong></span>
+                <span>Magnésium : <strong>{activeDraftResult.micronutrients.magnesiumMg} mg</strong></span>
+                <span>Calcium : <strong>{activeDraftResult.micronutrients.calciumMg} mg</strong></span>
+                <span>Potassium : <strong>{activeDraftResult.micronutrients.potassiumMg} mg</strong></span>
+                <span>Vit. C : <strong>{activeDraftResult.micronutrients.vitCMg} mg</strong></span>
+                <span>Vit. D : <strong>{activeDraftResult.micronutrients.vitDUg} µg</strong></span>
+              </div>
+
+              {activeDraftResult.items.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-slate-300">
+                    Ingrédients (ajustez les grammes si besoin) :
+                  </p>
+                  {activeDraftResult.items.map((item, idx) => (
+                    <div
+                      key={`${item.name}-${idx}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900/80 px-3 py-2 text-xs"
+                    >
+                      <span className="text-white font-medium">{item.name}</span>
+                      <div className="flex items-center gap-3">
+                        <label className="inline-flex items-center gap-1 text-slate-400">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={itemGramDrafts[idx] ?? String(item.grams)}
+                            onChange={(e) => {
+                              const cleaned = e.target.value.replace(/[^\d]/g, "");
+                              setItemGramDrafts((prev) => ({ ...prev, [idx]: cleaned }));
+                              if (!cleaned) return;
+                              const n = Number.parseInt(cleaned, 10);
+                              if (Number.isFinite(n) && n >= 5) {
+                                updateDraftItemGrams(idx, Math.min(1500, n));
+                              }
+                            }}
+                            onBlur={() => {
+                              const raw = itemGramDrafts[idx];
+                              setItemGramDrafts((prev) => {
+                                const next = { ...prev };
+                                delete next[idx];
+                                return next;
+                              });
+                              if (raw === undefined) return;
+                              const n = Number.parseInt(raw, 10);
+                              if (!Number.isFinite(n)) return;
+                              updateDraftItemGrams(idx, Math.min(1500, Math.max(5, n)));
+                            }}
+                            className="w-16 rounded bg-slate-950 border border-slate-700 px-2 py-1 text-white text-right tabular-nums"
+                          />
+                          g
+                        </label>
+                        <span className="text-emerald-300 font-semibold w-16 text-right tabular-nums">
+                          {item.kcal} kcal
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <p className="text-[11px] text-slate-400">
+                Satiété <InfoTip term="satiety_score" /> : {activeDraftResult.satietyScore}/100 · Score Santé : {activeDraftResult.healthScore}/100
+              </p>
+            </div>
+          )}
         </div>
       )}
 

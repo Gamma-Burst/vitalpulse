@@ -99,20 +99,6 @@ export type DashboardTabTarget =
   | "medical"
   | "fw_ai";
 
-export type HomeCategory = "all" | "weight" | "nutrition" | "sport" | "health";
-
-const HOME_CATEGORIES: Array<{
-  id: HomeCategory;
-  labelFr: string;
-  emoji: string;
-}> = [
-  { id: "all", labelFr: "Tout", emoji: "✨" },
-  { id: "weight", labelFr: "Poids", emoji: "⚖️" },
-  { id: "nutrition", labelFr: "Nutrition", emoji: "🥗" },
-  { id: "sport", labelFr: "Sport", emoji: "🏃" },
-  { id: "health", labelFr: "Santé", emoji: "❤️" },
-];
-
 const SPECIAL_MODE_OPTIONS: ReadonlyArray<{
   id: SpecialMode;
   labelFr: string;
@@ -182,14 +168,6 @@ const QUICK_FASTING_PROTOCOLS: FastingProtocolId[] = [
   "none",
 ];
 
-const CATEGORY_WIDGETS: Record<HomeCategory, DashboardWidgetId[] | null> = {
-  all: null,
-  weight: ["weight_ema", "fasting", "weekly_bank", "body_blood"],
-  nutrition: ["barcode_meals", "hydration", "fasting", "micronutrients", "weekly_bank"],
-  sport: ["health_connect", "steps_watch"],
-  health: ["health_connect", "body_blood", "mindset_coach", "micronutrients", "hydration"],
-};
-
 export interface DashboardViewProps {
   profile: UserProfile;
   anthro: AnthropometricReport;
@@ -231,6 +209,7 @@ export interface DashboardViewProps {
   todayMeals?: MealEntry[];
   onDeleteMeal?: (mealId: string) => void;
   onOpenWrittenMeal?: () => void;
+  onOpenPhotoMeal?: () => void;
 }
 
 type WrittenEstimatePayload = Omit<
@@ -364,6 +343,7 @@ export function DashboardView({
   todayMeals = [],
   onDeleteMeal,
   onOpenWrittenMeal,
+  onOpenPhotoMeal,
 }: DashboardViewProps) {
   const shouldReduceMotion = useReducedMotion();
   const [sheet, setSheet] = useState<ActiveSheetKind>(null);
@@ -392,7 +372,6 @@ export function DashboardView({
     String(profile.dailyCalorieGoalOverride ?? anthro.targetIntakeKcal)
   );
   const [sheetFeedback, setSheetFeedback] = useState<string | null>(null);
-  const [homeCategory, setHomeCategory] = useState<HomeCategory>("all");
   const [waterSplashTick, setWaterSplashTick] = useState(0);
   const [dayFastingScope, setDayFastingScope] = useState<"today" | "default">("today");
   const [hcRefreshing, setHcRefreshing] = useState(false);
@@ -410,27 +389,6 @@ export function DashboardView({
     }
     setSheet(null);
     onOpenWearables?.();
-  }
-
-  useEffect(() => {
-    try {
-      const saved = window.sessionStorage?.getItem("fw_home_category") as HomeCategory | null;
-      if (saved && ["all", "weight", "nutrition", "sport", "health"].includes(saved)) {
-        setHomeCategory(saved);
-      }
-    } catch {
-      // noop
-    }
-  }, []);
-
-  function selectHomeCategory(cat: HomeCategory) {
-    triggerLightHaptic();
-    setHomeCategory(cat);
-    try {
-      window.sessionStorage?.setItem("fw_home_category", cat);
-    } catch {
-      // noop
-    }
   }
 
   useEffect(() => {
@@ -682,19 +640,16 @@ export function DashboardView({
   );
   const visibleWidgets =
     enabledWidgets.length > 0 ? enabledWidgets : DEFAULT_FALLBACK_WIDGETS;
-  const catAllow = CATEGORY_WIDGETS[homeCategory];
-  const catFiltered = catAllow
-    ? catAllow.filter((id) => visibleWidgets.includes(id))
-    : visibleWidgets;
-  const displayedWidgets =
-    catAllow && catFiltered.length === 0 ? catAllow : catFiltered;
-  const showEnergyHero =
-    homeCategory === "all" || homeCategory === "weight" || homeCategory === "nutrition";
-  const showFastingBanner =
-    homeCategory === "all" || homeCategory === "weight" || homeCategory === "nutrition";
-  const showGoalsBlock =
-    (homeCategory === "all" || homeCategory === "weight" || homeCategory === "sport") &&
-    (Boolean(onOpenGoalsModal) || challenges.length > 0);
+  const displayedWidgets = visibleWidgets;
+  const hasHealthConnectTile = displayedWidgets.includes("health_connect");
+  const standardTiles = displayedWidgets.filter(
+    (id) => id !== "health_connect" && !(id === "steps_watch" && hasHealthConnectTile)
+  );
+  const oddTrailingTileId =
+    standardTiles.length % 2 === 1 ? standardTiles[standardTiles.length - 1] : null;
+  const showEnergyHero = true;
+  const showFastingBanner = true;
+  const showGoalsBlock = Boolean(onOpenGoalsModal) || challenges.length > 0;
 
   const hasSafetyFlags =
     Boolean(latestBloodPanel?.analysis.criticalFlags?.length) ||
@@ -975,19 +930,23 @@ export function DashboardView({
       </motion.section>
       )}
 
-      {/* #2 QUATRE BOUTONS D'ACTION RAPIDE JUSTE SOUS LE ROND (Repas · Pesée · +250 mL · Sport) */}
+      {/* #2 QUATRE BOUTONS D'ACTION RAPIDE LEAN SOUS LE ROND (Photo · Pesée · Eau · Sport) */}
       <div className="grid grid-cols-4 gap-2">
         <motion.button
           type="button"
           whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
           transition={SPRING_SNAPPY}
-          onClick={() => openSheet("barcode_meals")}
-          className="vp-card flex flex-col items-center justify-center gap-1.5 rounded-2xl border-emerald-400/30 px-2 py-2.5 text-center hover:border-emerald-400/60"
+          onClick={() => {
+            triggerLightHaptic();
+            if (onOpenPhotoMeal) onOpenPhotoMeal();
+            else onNavigateTab("scanner");
+          }}
+          className="vp-card flex flex-col items-center justify-center gap-1.5 rounded-2xl border-emerald-400/35 px-2 py-2.5 text-center hover:border-emerald-400/65"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
-            <Utensils className="h-4 w-4" />
+            <Camera className="h-4 w-4" />
           </span>
-          <span className="text-[11px] font-extrabold text-white">Repas</span>
+          <span className="text-[11px] font-extrabold text-white">Photo plat</span>
         </motion.button>
 
         <motion.button
@@ -995,9 +954,9 @@ export function DashboardView({
           whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
           transition={SPRING_SNAPPY}
           onClick={() => openSheet("weight_ema")}
-          className="vp-card flex flex-col items-center justify-center gap-1.5 rounded-2xl border-cyan-400/30 px-2 py-2.5 text-center hover:border-cyan-400/60"
+          className="vp-card flex flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center hover:border-slate-400/50"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-300">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-500/15 text-cyan-300">
             <Scale className="h-4 w-4" />
           </span>
           <span className="text-[11px] font-extrabold text-white">Pesée</span>
@@ -1008,9 +967,9 @@ export function DashboardView({
           whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
           transition={SPRING_SNAPPY}
           onClick={() => openSheet("hydration")}
-          className="vp-card flex flex-col items-center justify-center gap-1 rounded-2xl border-sky-400/30 px-2 py-2.5 text-center hover:border-sky-400/60"
+          className="vp-card flex flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center hover:border-slate-400/50"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-500/15 text-sky-300">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-500/15 text-sky-300">
             <Droplets className="h-4 w-4" />
           </span>
           <span className="text-[11px] font-extrabold leading-tight text-white">Eau</span>
@@ -1027,9 +986,9 @@ export function DashboardView({
             triggerLightHaptic();
             onNavigateTab("activity");
           }}
-          className="vp-card flex flex-col items-center justify-center gap-1.5 rounded-2xl border-amber-400/30 px-2 py-2.5 text-center hover:border-amber-400/60"
+          className="vp-card flex flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center hover:border-slate-400/50"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-500/15 text-amber-300">
             <Play className="h-4 w-4 fill-current" />
           </span>
           <span className="text-[11px] font-extrabold text-white">Sport</span>
@@ -1099,280 +1058,60 @@ export function DashboardView({
         </button>
       )}
 
-      {/* #4 CATÉGORIES COMPACTES (Tout · Poids · Nutrition · Sport · Santé) */}
-      <div
-        role="tablist"
-        aria-label="Catégories de l'accueil"
-        className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar"
-      >
-        {HOME_CATEGORIES.map((cat) => {
-          const active = homeCategory === cat.id;
-          return (
-            <button
-              key={cat.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => selectHomeCategory(cat.id)}
-              className={`relative overflow-hidden shrink-0 inline-flex items-center rounded-2xl border px-3 py-1.5 text-xs font-extrabold transition ${
-                active
-                  ? "border-emerald-400 text-slate-950"
-                  : "border-slate-500/25 bg-slate-500/10 text-slate-200 hover:border-emerald-400/45"
-              }`}
-            >
-              {active && (
-                <motion.span
-                  layoutId="home-category-pill"
-                  transition={SPRING_PILL}
-                  className="absolute inset-0 rounded-2xl bg-emerald-500 shadow-sm"
-                />
-              )}
-              <span className="relative z-10 inline-flex items-center gap-1.5">
-                <span>{cat.emoji}</span>
-                <span>{cat.labelFr}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Raccourcis ciblés uniquement sur les onglets filtrés Nutrition / Sport / Santé */}
-      {homeCategory === "nutrition" && (
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              triggerLightHaptic();
-              onNavigateTab("scanner");
-            }}
-            className="vp-card flex items-center justify-center gap-1.5 rounded-2xl px-2.5 py-2 text-xs font-bold text-white hover:border-emerald-400/45"
-          >
-            <Camera className="h-3.5 w-3.5 text-emerald-400" />
-            <span>Photo</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              triggerLightHaptic();
-              if (onOpenBarcode) onOpenBarcode();
-              else onNavigateTab("scanner");
-            }}
-            className="vp-card flex items-center justify-center gap-1.5 rounded-2xl px-2.5 py-2 text-xs font-bold text-white hover:border-amber-400/45"
-          >
-            <ScanBarcode className="h-3.5 w-3.5 text-amber-300" />
-            <span>Code EAN</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              triggerLightHaptic();
-              onNavigateTab("fridge");
-            }}
-            className="vp-card flex items-center justify-center gap-1.5 rounded-2xl px-2.5 py-2 text-xs font-bold text-white hover:border-cyan-400/45"
-          >
-            <ChefHat className="h-3.5 w-3.5 text-cyan-300" />
-            <span>Frigo</span>
-          </button>
-        </div>
-      )}
-
-      {homeCategory === "sport" && (
-        <button
-          type="button"
-          onClick={() => {
-            triggerLightHaptic();
-            onNavigateTab("activity");
-          }}
-          className="vp-card w-full flex items-center justify-between gap-3 rounded-2xl border-emerald-400/40 bg-emerald-500/10 px-4 py-3 text-left hover:border-emerald-400/75 transition"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-slate-950">
-              <Play className="h-3.5 w-3.5 fill-current" />
-            </span>
-            <p className="truncate text-xs font-extrabold text-white">
-              Démarrer GPS &amp; Coach vocal →
-            </p>
-          </div>
-          <ChevronRight className="h-4 w-4 shrink-0 text-emerald-300" />
-        </button>
-      )}
-
-      {homeCategory === "health" && (
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            type="button"
-            onClick={() => onNavigateTab("fw_ai")}
-            className="vp-card flex items-center justify-center gap-1.5 rounded-2xl border-emerald-400/35 p-2.5 text-xs font-bold text-white hover:border-emerald-400/65"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
-            <span>FW AI</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab("bodylab", "blood")}
-            className="vp-card flex items-center justify-center gap-1.5 rounded-2xl border-rose-400/35 p-2.5 text-xs font-bold text-white hover:border-rose-400/65"
-          >
-            <HeartPulse className="h-3.5 w-3.5 text-rose-300" />
-            <span>Bilan sang</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab("medical")}
-            className="vp-card flex items-center justify-center gap-1.5 rounded-2xl border-cyan-400/35 p-2.5 text-xs font-bold text-white hover:border-cyan-400/65"
-          >
-            <FlaskConical className="h-3.5 w-3.5 text-cyan-300" />
-            <span>Études</span>
-          </button>
-        </div>
-      )}
-
-      {/* MES OBJECTIFS PERSONNELS & FÉLICITATIONS (1 clic depuis l'Accueil) */}
+      {/* #4 OBJECTIFS COMPACTS EN 1 LIGNE (Divulgation progressive via Détails →) */}
       {showGoalsBlock && (() => {
         const activeGoals = challenges.filter((c) => c.active);
         const reachedTodayCount = activeGoals.filter(
           (c) => goalEvaluations[c.id]?.reachedToday
         ).length;
-        const topGoals = activeGoals.slice(0, 3);
+        const avgPct =
+          activeGoals.length > 0
+            ? Math.round(
+                activeGoals.reduce(
+                  (sum, g) => sum + (goalEvaluations[g.id]?.progressPct ?? 0),
+                  0
+                ) / activeGoals.length
+              )
+            : 0;
 
-        return topGoals.length === 0 ? (
-          <div className="vp-card flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-xs">
-            <span className="inline-flex items-center gap-2 font-bold text-white">
-              <Trophy className="h-4 w-4 text-amber-300" />
-              Mes Objectifs
-            </span>
-            {onOpenGoalsModal && (
-              <button
-                type="button"
-                onClick={() => {
-                  triggerLightHaptic();
-                  onOpenGoalsModal();
-                }}
-                className="inline-flex items-center gap-1 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/25"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Ajouter
-              </button>
-            )}
-          </div>
-        ) : (
-          <section className="vp-card rounded-3xl p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Trophy className="h-4 w-4 text-amber-300" />
-                <h2 className="text-sm font-extrabold text-white">
-                  Mes Objectifs
-                </h2>
-                <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300 tabular-nums">
-                  {reachedTodayCount}/{activeGoals.length}
-                </span>
-              </div>
-              {onOpenGoalsModal && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerLightHaptic();
-                    onOpenGoalsModal();
-                  }}
-                  className="inline-flex items-center gap-1 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/25"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Gérer
-                </button>
+        return (
+          <button
+            type="button"
+            onClick={() => {
+              triggerLightHaptic();
+              onOpenGoalsModal?.();
+            }}
+            className="vp-card w-full flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-left text-xs hover:border-emerald-400/45 transition"
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <Trophy className="h-4 w-4 shrink-0 text-amber-300" />
+              <span className="font-extrabold text-white shrink-0">Objectifs</span>
+              {activeGoals.length > 0 ? (
+                <>
+                  <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300 tabular-nums shrink-0">
+                    {reachedTodayCount}/{activeGoals.length}
+                  </span>
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-500/20 max-w-[120px]">
+                    <div
+                      className="h-full rounded-full bg-emerald-400 transition-all duration-300"
+                      style={{ width: `${Math.max(6, Math.min(100, avgPct))}%` }}
+                    />
+                  </div>
+                </>
+              ) : (
+                <span className="truncate text-slate-400">Définir un cap quotidien</span>
               )}
             </div>
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                {topGoals.map((goal) => {
-                  const snap = goalEvaluations[goal.id];
-                  const reached = snap?.reachedToday ?? false;
-                  const pct = snap?.progressPct ?? (reached ? 100 : 0);
-                  const isManual =
-                    goal.metric === "custom" || goal.metric === "no_nova4";
-
-                  return (
-                    <div
-                      key={goal.id}
-                      className={`flex flex-col justify-between gap-2 rounded-2xl border p-3 text-xs ${
-                        reached
-                          ? "border-emerald-400/45 bg-emerald-500/10"
-                          : "border-slate-500/20 bg-slate-500/5"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="truncate font-bold text-white">
-                            {goal.title}
-                          </p>
-                          <p className="mt-0.5 truncate text-[11px] text-slate-400 tabular-nums">
-                            {snap?.currentLabelFr ?? `${goal.targetValue} ${goal.unit}`}
-                          </p>
-                        </div>
-                        <span
-                          className={`shrink-0 text-[11px] font-extrabold tabular-nums ${
-                            reached ? "text-emerald-300" : "text-amber-300"
-                          }`}
-                        >
-                          {pct} %
-                        </span>
-                      </div>
-
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800/80">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${
-                            reached ? "bg-emerald-400" : "bg-amber-400"
-                          }`}
-                          style={{ width: `${Math.max(4, Math.min(100, pct))}%` }}
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] text-slate-400 tabular-nums">
-                          {snap && snap.streakDays > 0
-                            ? `🔥 Série ${snap.streakDays} j`
-                            : `${goal.completedDates.length}/${goal.durationDays} j`}
-                        </span>
-                        {isManual && onToggleChallengeToday ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerLightHaptic();
-                              onToggleChallengeToday(goal.id);
-                            }}
-                            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold ${
-                              reached
-                                ? "bg-emerald-500 text-slate-950"
-                                : "border border-slate-500/35 bg-slate-500/15 text-slate-200 hover:border-emerald-400"
-                            }`}
-                          >
-                            <Check className="h-3 w-3" />
-                            {reached ? "Atteint" : "Valider"}
-                          </button>
-                        ) : (
-                          onOpenGoalsModal && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                triggerLightHaptic();
-                                onOpenGoalsModal();
-                              }}
-                              className="text-[10px] font-bold text-emerald-300 hover:underline"
-                            >
-                              {reached ? "Validé ✓" : "Détails"}
-                            </button>
-                          )
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-          </section>
+            <span className="shrink-0 font-bold text-emerald-300">
+              {activeGoals.length > 0 ? "Détails →" : "+ Ajouter"}
+            </span>
+          </button>
         );
       })()}
 
-      {/* GRILLE BENTO DES WIDGETS PERSONNALISABLES (Lean : 1 icône animée + 1 chiffre clé) */}
+      {/* GRILLE BENTO DES WIDGETS LEAN (Pas de doublon Santé Connect / Pas, zéro trou orphelin) */}
       <motion.div
-        key={`bento-${homeCategory}`}
+        key="bento-lean"
         initial={shouldReduceMotion ? undefined : { opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={SPRING_GENTLE}
@@ -1482,11 +1221,13 @@ export function DashboardView({
           );
         })()}
 
-        {displayedWidgets.includes("fasting") && (
+        {standardTiles.includes("fasting") && (
           <button
             type="button"
             onClick={() => openSheet("fasting")}
             className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left ${
+              oddTrailingTileId === "fasting" ? "col-span-2 lg:col-span-1" : ""
+            } ${
               fastingLive?.mode === "eating_window"
                 ? "border-emerald-400/50 hover:border-emerald-400/75"
                 : "hover:border-amber-400/45"
@@ -1523,8 +1264,12 @@ export function DashboardView({
           </button>
         )}
 
-        {displayedWidgets.includes("hydration") && (
-          <div className="vp-card relative overflow-hidden flex flex-col justify-between gap-2 rounded-3xl p-4">
+        {standardTiles.includes("hydration") && (
+          <div
+            className={`vp-card relative overflow-hidden flex flex-col justify-between gap-2 rounded-3xl p-4 ${
+              oddTrailingTileId === "hydration" ? "col-span-2 lg:col-span-1" : ""
+            }`}
+          >
             <CelebrationBurst triggerKey={waterSplashTick} variant="water" />
             <button
               type="button"
@@ -1567,11 +1312,13 @@ export function DashboardView({
           </div>
         )}
 
-        {displayedWidgets.includes("steps_watch") && (
+        {standardTiles.includes("steps_watch") && (
           <button
             type="button"
             onClick={() => openSheet("steps_watch")}
-            className="vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-emerald-400/45"
+            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-emerald-400/45 ${
+              oddTrailingTileId === "steps_watch" ? "col-span-2 lg:col-span-1" : ""
+            }`}
           >
             <div className="flex w-full items-start justify-between gap-2">
               <LiveTileIcon
@@ -1595,11 +1342,13 @@ export function DashboardView({
           </button>
         )}
 
-        {displayedWidgets.includes("weight_ema") && (
+        {standardTiles.includes("weight_ema") && (
           <button
             type="button"
             onClick={() => openSheet("weight_ema")}
-            className="vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-cyan-400/45"
+            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-cyan-400/45 ${
+              oddTrailingTileId === "weight_ema" ? "col-span-2 lg:col-span-1" : ""
+            }`}
           >
             <div className="flex w-full items-start justify-between gap-2">
               <LiveTileIcon kind="weight_ema" />
@@ -1616,11 +1365,13 @@ export function DashboardView({
           </button>
         )}
 
-        {displayedWidgets.includes("barcode_meals") && (
+        {standardTiles.includes("barcode_meals") && (
           <button
             type="button"
             onClick={() => openSheet("barcode_meals")}
-            className="vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-amber-400/45"
+            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-amber-400/45 ${
+              oddTrailingTileId === "barcode_meals" ? "col-span-2 lg:col-span-1" : ""
+            }`}
           >
             <div className="flex w-full items-start justify-between gap-2">
               <LiveTileIcon kind="barcode_meals" />
@@ -1637,11 +1388,13 @@ export function DashboardView({
           </button>
         )}
 
-        {displayedWidgets.includes("body_blood") && (
+        {standardTiles.includes("body_blood") && (
           <button
             type="button"
             onClick={() => openSheet("body_blood")}
-            className="vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-rose-400/45"
+            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-rose-400/45 ${
+              oddTrailingTileId === "body_blood" ? "col-span-2 lg:col-span-1" : ""
+            }`}
           >
             <div className="flex w-full items-start justify-between gap-2">
               <LiveTileIcon kind="body_blood" />
@@ -1650,7 +1403,9 @@ export function DashboardView({
               </span>
             </div>
             <div>
-              <p className="text-[11px] font-semibold text-slate-400">Corps</p>
+              <p className="text-[11px] font-semibold text-slate-400">
+                {latestMeasurement?.waistCm ? "Tour de taille" : "Corps"}
+              </p>
               <p className="font-display text-lg font-extrabold text-white tabular-nums">
                 {latestMeasurement?.waistCm
                   ? `${formatDecimalFr(latestMeasurement.waistCm)} cm`
@@ -1660,11 +1415,13 @@ export function DashboardView({
           </button>
         )}
 
-        {displayedWidgets.includes("micronutrients") && (
+        {standardTiles.includes("micronutrients") && (
           <button
             type="button"
             onClick={() => openSheet("micronutrients")}
-            className="vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-violet-400/45"
+            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-violet-400/45 ${
+              oddTrailingTileId === "micronutrients" ? "col-span-2 lg:col-span-1" : ""
+            }`}
           >
             <div className="flex w-full items-start justify-between gap-2">
               <LiveTileIcon
@@ -1699,11 +1456,13 @@ export function DashboardView({
           </button>
         )}
 
-        {displayedWidgets.includes("weekly_bank") && (
+        {standardTiles.includes("weekly_bank") && (
           <button
             type="button"
             onClick={() => openSheet("weekly_bank")}
-            className="vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-emerald-400/45"
+            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-emerald-400/45 ${
+              oddTrailingTileId === "weekly_bank" ? "col-span-2 lg:col-span-1" : ""
+            }`}
           >
             <div className="flex w-full items-start justify-between gap-2">
               <LiveTileIcon kind="weekly_bank" />
@@ -1719,11 +1478,13 @@ export function DashboardView({
           </button>
         )}
 
-        {displayedWidgets.includes("mindset_coach") && (
+        {standardTiles.includes("mindset_coach") && (
           <button
             type="button"
             onClick={() => openSheet("mindset_coach")}
-            className="vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-amber-400/45"
+            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-amber-400/45 ${
+              oddTrailingTileId === "mindset_coach" ? "col-span-2 lg:col-span-1" : ""
+            }`}
           >
             <div className="flex w-full items-start justify-between gap-2">
               <LiveTileIcon kind="mindset_coach" />

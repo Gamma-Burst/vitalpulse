@@ -121,7 +121,10 @@ body {
   background-color: var(--vp-bg);
   color: var(--vp-text);
   overflow-x: clip;
-  padding-top: var(--vp-safe-top);
+}
+
+.vp-mobile-header {
+  padding-top: calc(0.5rem + var(--vp-safe-top));
 }
 
 .tabular-nums {
