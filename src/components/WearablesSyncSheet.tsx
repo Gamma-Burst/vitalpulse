@@ -535,7 +535,7 @@ export function WearablesSyncSheet({
       ) {
         setStatusMsg(null);
         setErrorMsg(
-          "Aucune métrique reconnue dans ce fichier. Formats acceptés : .zip/.xml (Apple Santé), .tcx/.gpx (Garmin, Polar, Suunto, Coros, Strava), .csv/.json (Samsung, Huawei, Xiaomi/Zepp, Fitbit, Withings, Oura, WHOOP)."
+          "Aucune métrique reconnue dans ce fichier. Formats acceptés : .zip/.xml (Apple Santé), .tcx/.gpx (Garmin, Polar, Suunto, Coros, applis sport), .csv/.json (Samsung, Huawei, Xiaomi/Zepp, Fitbit, Withings, Oura, WHOOP)."
         );
         return;
       }
@@ -806,7 +806,7 @@ export function WearablesSyncSheet({
                   2. Importer un fichier de votre appli sportive
                 </p>
                 <p className="mt-1 text-[11px] text-slate-400">
-                  Formats <code>.zip</code>, <code>.xml</code>, <code>.tcx</code>, <code>.gpx</code>, <code>.csv</code> et <code>.json</code> ({shortBrandName}, Strava, Santé).
+                  Formats <code>.zip</code>, <code>.xml</code>, <code>.tcx</code>, <code>.gpx</code>, <code>.csv</code> et <code>.json</code> ({shortBrandName}, applis sport, Santé).
                 </p>
               </div>
               <label className="mt-3 flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-500/20 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/30">

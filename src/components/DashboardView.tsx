@@ -210,6 +210,7 @@ export interface DashboardViewProps {
   onDeleteMeal?: (mealId: string) => void;
   onOpenWrittenMeal?: () => void;
   onOpenPhotoMeal?: () => void;
+  onOpenQuickWeight?: () => void;
 }
 
 type WrittenEstimatePayload = Omit<
@@ -344,6 +345,7 @@ export function DashboardView({
   onDeleteMeal,
   onOpenWrittenMeal,
   onOpenPhotoMeal,
+  onOpenQuickWeight,
 }: DashboardViewProps) {
   const shouldReduceMotion = useReducedMotion();
   const [sheet, setSheet] = useState<ActiveSheetKind>(null);
@@ -647,8 +649,26 @@ export function DashboardView({
   );
   const oddTrailingTileId =
     standardTiles.length % 2 === 1 ? standardTiles[standardTiles.length - 1] : null;
-  const showEnergyHero = true;
-  const showFastingBanner = true;
+  const homePriority: "weight" | "nutrition" | "activity" =
+    profile.homePriority ??
+    (profile.primaryGoal === "athletic_performance" || profile.primaryGoal === "muscle_gain"
+      ? "activity"
+      : "weight");
+
+  const latestWeightPoint =
+    weightTrend.length > 0 ? weightTrend[weightTrend.length - 1] : null;
+  const previousWeightDeltaKg =
+    weightTrend.length >= 2 && latestWeightPoint
+      ? +(latestWeightPoint.emaWeightKg - weightTrend[Math.max(0, weightTrend.length - 7)].emaWeightKg).toFixed(2)
+      : null;
+
+  const showFastingBanner = Boolean(
+    isDayOffToday ||
+      (fasting &&
+        fasting.protocolId !== "none" &&
+        fastingLive &&
+        fastingLive.mode !== "idle")
+  );
   const showGoalsBlock = Boolean(onOpenGoalsModal) || challenges.length > 0;
 
   const hasSafetyFlags =
@@ -795,35 +815,218 @@ export function DashboardView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => openSheet("diet_mode")}
-            aria-label={`Changer le mode d'alimentation (${dietBadge.label})`}
-            className={`inline-flex min-h-[32px] items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-bold transition hover:brightness-110 active:scale-[0.98] ${dietBadge.cls}`}
-          >
-            <span>{dietBadge.label}</span>
-            <ChevronDown className="h-3 w-3 opacity-80" />
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => openSheet("diet_mode")}
+              aria-label={`Changer le mode d'alimentation (${dietBadge.label})`}
+              className={`inline-flex min-h-[32px] items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-bold transition hover:brightness-110 active:scale-[0.98] ${dietBadge.cls}`}
+            >
+              <span>{dietBadge.label}</span>
+              <ChevronDown className="h-3 w-3 opacity-80" />
+            </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setDayFastingScope("today");
-              openSheet("day_fasting");
-            }}
-            aria-label={`Changer le jeûne ou passer en journée off (${dayFastingBadge.label})`}
-            className={`inline-flex min-h-[32px] items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-bold transition hover:brightness-110 active:scale-[0.98] ${dayFastingBadge.cls}`}
-          >
-            {isDayOffToday && <PauseCircle className="h-3 w-3 shrink-0" />}
-            <span>{dayFastingBadge.label}</span>
-            <ChevronDown className="h-3 w-3 opacity-80" />
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDayFastingScope("today");
+                openSheet("day_fasting");
+              }}
+              aria-label={`Changer le jeûne ou passer en journée off (${dayFastingBadge.label})`}
+              className={`inline-flex min-h-[32px] items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-bold transition hover:brightness-110 active:scale-[0.98] ${dayFastingBadge.cls}`}
+            >
+              {isDayOffToday && <PauseCircle className="h-3 w-3 shrink-0" />}
+              <span>{dayFastingBadge.label}</span>
+              <ChevronDown className="h-3 w-3 opacity-80" />
+            </button>
+          </div>
+
+          {onUpdateProfilePatch && (
+            <div
+              role="group"
+              aria-label="Priorité de l'accueil"
+              className="inline-flex rounded-full border border-slate-500/25 bg-slate-500/10 p-0.5 text-[11px] font-bold"
+            >
+              {(
+                [
+                  { id: "weight", label: "Poids" },
+                  { id: "nutrition", label: "Nutrition" },
+                  { id: "activity", label: "Activité" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    triggerLightHaptic();
+                    onUpdateProfilePatch({ homePriority: opt.id });
+                  }}
+                  className={`rounded-full px-2.5 py-1 transition ${
+                    homePriority === opt.id
+                      ? "bg-emerald-500 text-slate-950"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* #1 HERO ENERGIE EN TOUT PREMIER : Rond calories + 3 chiffres + 3 barres macro -> clic = détails complets */}
-      {showEnergyHero && (
+      {/* #1 HERO ADAPTATIF SELON PRIORITÉ CHOISIE (Poids / Nutrition / Activité) */}
+      {homePriority === "weight" && (
+        <motion.section
+          initial={shouldReduceMotion ? undefined : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+          className="vp-card-accent rounded-3xl p-4 sm:p-5 space-y-4"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                Suivi du poids · Priorité
+              </p>
+              <div className="mt-1 flex items-baseline gap-2.5">
+                <span className="font-display text-3xl sm:text-4xl font-extrabold text-white tabular-nums">
+                  {formatDecimalFr(profile.weightKg)} kg
+                </span>
+                {previousWeightDeltaKg !== null && (
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                      previousWeightDeltaKg <= 0
+                        ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
+                        : "border-amber-400/35 bg-amber-500/15 text-amber-200"
+                    }`}
+                  >
+                    Tendance 7j : {previousWeightDeltaKg > 0 ? "+" : ""}
+                    {formatDecimalFr(previousWeightDeltaKg)} kg
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-xs text-slate-300">
+                Objectif : <strong className="text-white">{formatDecimalFr(profile.targetWeightKg)} kg</strong>
+                {latestWeightPoint?.dateKey ? ` · Dernière mesure (${latestWeightPoint.dateKey})` : ""}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerLightHaptic();
+                if (onOpenQuickWeight) onOpenQuickWeight();
+                else openSheet("weight_ema");
+              }}
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-emerald-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-md hover:bg-emerald-400"
+            >
+              <Scale className="h-4 w-4" />
+              Ajouter mon poids
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            <button
+              type="button"
+              onClick={() => openSheet("energy")}
+              className="rounded-2xl border border-slate-500/20 bg-slate-500/10 p-3 text-left hover:border-emerald-400/40"
+            >
+              <p className="text-[11px] text-slate-400">Nutrition du jour</p>
+              <p className="mt-0.5 text-sm font-extrabold text-white tabular-nums">
+                {todayBalance.mealsCount === 0
+                  ? "Aucun repas renseigné"
+                  : `${todayBalance.intakeKcal} / ${todayBalance.targetIntakeKcal} kcal`}
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab("activity")}
+              className="rounded-2xl border border-slate-500/20 bg-slate-500/10 p-3 text-left hover:border-emerald-400/40"
+            >
+              <p className="text-[11px] text-slate-400">Activité du jour</p>
+              <p className="mt-0.5 text-sm font-extrabold text-white tabular-nums">
+                {todayBalance.rawSteps.toLocaleString("fr-FR")} pas · {todayBalance.workoutMinutes} min
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab("bodylab")}
+              className="col-span-2 sm:col-span-1 rounded-2xl border border-slate-500/20 bg-slate-500/10 p-3 text-left hover:border-emerald-400/40 flex items-center justify-between"
+            >
+              <div>
+                <p className="text-[11px] text-slate-400">Tendances &amp; bilans</p>
+                <p className="mt-0.5 text-xs font-bold text-emerald-300">Courbe &amp; progrès →</p>
+              </div>
+              <ChevronRight className="h-4 w-4 text-emerald-300 shrink-0" />
+            </button>
+          </div>
+        </motion.section>
+      )}
+
+      {homePriority === "activity" && (
+        <motion.section
+          initial={shouldReduceMotion ? undefined : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+          className="vp-card-accent rounded-3xl p-4 sm:p-5 space-y-4"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                Activité &amp; Mouvement · Priorité
+              </p>
+              <div className="mt-1 flex items-baseline gap-3">
+                <span className="font-display text-3xl font-extrabold text-white tabular-nums">
+                  {todayBalance.rawSteps.toLocaleString("fr-FR")} pas
+                </span>
+                <span className="text-xs font-bold text-emerald-300 tabular-nums">
+                  {todayBalance.workoutMinutes} min séance
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-slate-300">
+                Objectif quotidien : {profile.dailyStepGoal.toLocaleString("fr-FR")} pas · Dépense active estimée +{activeBurnedKcal} kcal
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigateTab("activity")}
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-emerald-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-md hover:bg-emerald-400"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              Lancer une séance
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => (onOpenQuickWeight ? onOpenQuickWeight() : openSheet("weight_ema"))}
+              className="rounded-2xl border border-slate-500/20 bg-slate-500/10 p-3 text-left hover:border-emerald-400/40"
+            >
+              <p className="text-[11px] text-slate-400">Dernier poids</p>
+              <p className="mt-0.5 text-sm font-extrabold text-white tabular-nums">
+                {formatDecimalFr(profile.weightKg)} kg
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => openSheet("energy")}
+              className="rounded-2xl border border-slate-500/20 bg-slate-500/10 p-3 text-left hover:border-emerald-400/40"
+            >
+              <p className="text-[11px] text-slate-400">Nutrition</p>
+              <p className="mt-0.5 text-sm font-extrabold text-white tabular-nums">
+                {todayBalance.mealsCount === 0
+                  ? "Aucun repas renseigné"
+                  : `${todayBalance.intakeKcal} kcal`}
+              </p>
+            </button>
+          </div>
+        </motion.section>
+      )}
+
+      {homePriority === "nutrition" && (
       <motion.section
         initial={shouldReduceMotion ? undefined : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
@@ -847,8 +1050,14 @@ export function DashboardView({
                 <div>
                   <p className="text-[11px] text-slate-400">Mangé</p>
                   <p className="font-display text-base sm:text-lg font-extrabold text-white tabular-nums">
-                    <AnimatedNumber value={todayBalance.intakeKcal} />{" "}
-                    <span className="text-[10px] font-normal text-slate-400">kcal</span>
+                    {todayBalance.mealsCount === 0 ? (
+                      <span className="text-xs font-bold text-slate-300">Aucun repas</span>
+                    ) : (
+                      <>
+                        <AnimatedNumber value={todayBalance.intakeKcal} />{" "}
+                        <span className="text-[10px] font-normal text-slate-400">kcal</span>
+                      </>
+                    )}
                   </p>
                 </div>
                 <div>
@@ -912,7 +1121,11 @@ export function DashboardView({
 
               <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
                 <span className="inline-flex items-center gap-1.5">
-                  <span>{todayBalance.mealsCount} repas</span>
+                  <span>
+                    {todayBalance.mealsCount === 0
+                      ? "Aucun repas renseigné aujourd'hui"
+                      : `${todayBalance.mealsCount} repas`}
+                  </span>
                   {todayBalance.sportRefuelKcal > 0 && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-orange-400/35 bg-orange-500/15 px-2 py-0.5 text-[10px] font-bold text-orange-200">
                       +{todayBalance.sportRefuelKcal} sport
@@ -930,8 +1143,25 @@ export function DashboardView({
       </motion.section>
       )}
 
-      {/* #2 QUATRE BOUTONS D'ACTION RAPIDE LEAN SOUS LE ROND (Photo · Pesée · Eau · Sport) */}
+      {/* #2 QUATRE BOUTONS D'ACTION RAPIDE LEAN (Pesée · Repas · Eau · Activité) */}
       <div className="grid grid-cols-4 gap-2">
+        <motion.button
+          type="button"
+          whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
+          transition={SPRING_SNAPPY}
+          onClick={() => {
+            triggerLightHaptic();
+            if (onOpenQuickWeight) onOpenQuickWeight();
+            else openSheet("weight_ema");
+          }}
+          className="vp-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-emerald-400/35 px-2 py-2.5 text-center hover:border-emerald-400/65"
+        >
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
+            <Scale className="h-4 w-4" />
+          </span>
+          <span className="text-[11px] font-extrabold text-white">Poids</span>
+        </motion.button>
+
         <motion.button
           type="button"
           whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
@@ -941,25 +1171,12 @@ export function DashboardView({
             if (onOpenPhotoMeal) onOpenPhotoMeal();
             else onNavigateTab("scanner");
           }}
-          className="vp-card flex flex-col items-center justify-center gap-1.5 rounded-2xl border-emerald-400/35 px-2 py-2.5 text-center hover:border-emerald-400/65"
-        >
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
-            <Camera className="h-4 w-4" />
-          </span>
-          <span className="text-[11px] font-extrabold text-white">Photo plat</span>
-        </motion.button>
-
-        <motion.button
-          type="button"
-          whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
-          transition={SPRING_SNAPPY}
-          onClick={() => openSheet("weight_ema")}
-          className="vp-card flex flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center hover:border-slate-400/50"
+          className="vp-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center hover:border-slate-400/50"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-500/15 text-cyan-300">
-            <Scale className="h-4 w-4" />
+            <Camera className="h-4 w-4" />
           </span>
-          <span className="text-[11px] font-extrabold text-white">Pesée</span>
+          <span className="text-[11px] font-extrabold text-white">Repas</span>
         </motion.button>
 
         <motion.button
@@ -967,7 +1184,7 @@ export function DashboardView({
           whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
           transition={SPRING_SNAPPY}
           onClick={() => openSheet("hydration")}
-          className="vp-card flex flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center hover:border-slate-400/50"
+          className="vp-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center hover:border-slate-400/50"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-500/15 text-sky-300">
             <Droplets className="h-4 w-4" />
@@ -986,12 +1203,12 @@ export function DashboardView({
             triggerLightHaptic();
             onNavigateTab("activity");
           }}
-          className="vp-card flex flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center hover:border-slate-400/50"
+          className="vp-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center hover:border-slate-400/50"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-500/15 text-amber-300">
             <Play className="h-4 w-4 fill-current" />
           </span>
-          <span className="text-[11px] font-extrabold text-white">Sport</span>
+          <span className="text-[11px] font-extrabold text-white">Activité</span>
         </motion.button>
       </div>
 
@@ -2172,8 +2389,8 @@ export function DashboardView({
       <DetailSheet
         open={sheet === "weight_ema"}
         onClose={() => setSheet(null)}
-        title="Tendance du poids (courbe lissée)"
-        subtitle="Décodeur eau / glycogène / graisse réelle"
+        title="Tendance estimée du poids"
+        subtitle="Variations eau, glycogène et estimation de fond"
         size="xl"
       >
         <EnergyActivityChart
@@ -2838,7 +3055,7 @@ export function DashboardView({
         </div>
       </DetailSheet>
 
-      {/* SHEET 10 : Leçon Mindset du jour (Noom) */}
+      {/* SHEET 10 : Leçon Mindset du jour */}
       <DetailSheet
         open={sheet === "mindset_coach"}
         onClose={() => setSheet(null)}

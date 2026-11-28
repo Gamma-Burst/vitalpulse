@@ -76,11 +76,11 @@ describe("Universal Wearables Hub (All Brands)", () => {
     <trkpt lat="48.8666" lon="2.3522"><time>2026-11-27T10:25:00Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>152</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions></trkpt>
   </trkseg></trk>
 </gpx>`;
-    const parsed = parseWearableExportText("strava-morning.gpx", sampleGpx);
+    const parsed = parseWearableExportText("activity-morning.gpx", sampleGpx);
     expect(parsed.exerciseMinutes).toBe(25);
     expect(parsed.heartRateBpm).toBe(145);
     expect(parsed.activeKcal).toBeGreaterThan(50);
-    expect(parsed.sourceLabel).toBe("Import Strava GPX");
+    expect(parsed.sourceLabel).toBe("Import Activité GPX");
   });
 
   it("parses Huawei/Zepp/WHOOP/Withings JSON & CSV exports", () => {

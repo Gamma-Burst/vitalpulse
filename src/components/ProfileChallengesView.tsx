@@ -70,6 +70,7 @@ interface ProfileChallengesViewProps {
   onSavedReturnHome?: (messageFr: string) => void;
   theme?: "dark" | "light";
   onChangeTheme?: (next: "dark" | "light") => void;
+  onOpenThemeColor?: () => void;
 }
 
 export function ProfileChallengesView({
@@ -90,6 +91,7 @@ export function ProfileChallengesView({
   onSavedReturnHome,
   theme = "dark",
   onChangeTheme,
+  onOpenThemeColor,
 }: ProfileChallengesViewProps) {
   const [form, setForm] = useState<UserProfile>(profile);
   const [heightDraft, setHeightDraft] = useState<string>(String(profile.heightCm));
@@ -537,7 +539,7 @@ export function ProfileChallengesView({
               Choisissez entre le mode sombre Obsidienne ou le mode clair Porcelaine haute lisibilité.
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => onChangeTheme("dark")}
@@ -562,6 +564,15 @@ export function ProfileChallengesView({
               <Sun className="h-3.5 w-3.5" />
               Clair
             </button>
+            {onOpenThemeColor && (
+              <button
+                type="button"
+                onClick={onOpenThemeColor}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25"
+              >
+                Couleur du thème
+              </button>
+            )}
           </div>
         </div>
       )}

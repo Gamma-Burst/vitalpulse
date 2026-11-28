@@ -59,7 +59,7 @@ export function buildWeeklyAdherenceStrip(balances: DailyEnergyBalance[]): Weekl
     } else if (b.intakeKcal > 0 && Math.abs(b.intakeKcal - target) <= target * 0.16) {
       state = "optimal";
     } else if (b.intakeKcal > target * 1.16) {
-      // Approche bienveillante Gentler Streak : pas de sanction visuelle rouge
+      // Approche bienveillante : pas de sanction visuelle rouge
       state = "gentle";
     } else {
       state = "logged";

@@ -95,7 +95,7 @@ export const WEARABLE_ECOSYSTEMS: WearableEcosystemSpec[] = [
   {
     id: "other_universal",
     name: "Toute autre montre ou bracelet connecté",
-    brands: ["OnePlus", "Oppo", "TicWatch", "Mobvoi", "Nothing", "CMF", "Realme", "Fossil", "Strava", "Autre"],
+    brands: ["OnePlus", "Oppo", "TicWatch", "Mobvoi", "Nothing", "CMF", "Realme", "Fossil", "GPX/TCX", "Autre"],
     platformNote: "100% Universel · Scan capture d'écran IA, import fichier (.csv/.json/.gpx/.tcx/.zip), BLE ou saisie rapide",
     exportHintFr: "Prenez simplement une capture d'écran de l'application de votre montre/bracelet : l'IA lit vos pas, kcal, min et FC.",
     syncMethods: ["Scan Capture IA", "Tous fichiers", "BLE", "Saisie 10s"],
@@ -1389,7 +1389,7 @@ export function parseWearableExportText(
     };
   }
 
-  // 1c. GPX (Strava / Garmin / Suunto / Coros / Amazfit / Huawei)
+  // 1c. GPX (Garmin / Suunto / Coros / Amazfit / Huawei / applis sport)
   if (lower.endsWith(".gpx") || trimmed.includes("<gpx")) {
     const trkRegex = /<trkpt\b[^>]*lat="([-0-9.]+)"[^>]*lon="([-0-9.]+)"[^>]*>/gi;
     let m: RegExpExecArray | null;
@@ -1444,15 +1444,13 @@ export function parseWearableExportText(
           ? Math.min(6000, Math.round(exerciseMinutes * 7))
           : undefined;
 
-    const gpxBrand = lower.includes("strava")
-      ? "Import Strava GPX"
-      : lower.includes("suunto")
-        ? "Import Suunto GPX"
-        : lower.includes("coros")
-          ? "Import Coros GPX"
-          : lower.includes("garmin")
-            ? "Import Garmin GPX"
-            : "Import Montre GPX";
+    const gpxBrand = lower.includes("suunto")
+      ? "Import Suunto GPX"
+      : lower.includes("coros")
+        ? "Import Coros GPX"
+        : lower.includes("garmin")
+          ? "Import Garmin GPX"
+          : "Import Activité GPX";
 
     return {
       activeKcal,

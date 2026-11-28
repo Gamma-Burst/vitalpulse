@@ -1,19 +1,22 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
-  Camera,
-  ScanBarcode,
-  Refrigerator,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Droplets,
-  Watch,
-  Sparkles,
   Footprints,
-  BookOpen,
   HelpCircle,
-  PenLine,
+  Palette,
+  Refrigerator,
+  Scale,
+  ScanBarcode,
+  Sparkles,
   Trophy,
+  Utensils,
+  Watch,
 } from "lucide-react";
 import { DetailSheet } from "@/components/ui/DetailSheet";
 import { triggerLightHaptic } from "@/lib/native-bridge";
@@ -21,6 +24,7 @@ import { triggerLightHaptic } from "@/lib/native-bridge";
 export interface QuickActionSheetProps {
   open: boolean;
   onClose: () => void;
+  onLogWeight?: () => void;
   onScanMeal: () => void;
   onWriteMeal?: () => void;
   onScanBarcode: () => void;
@@ -33,12 +37,14 @@ export interface QuickActionSheetProps {
   onOpenActivity?: () => void;
   onOpenMedical?: () => void;
   onOpenGlossary?: () => void;
+  onOpenTheme?: () => void;
   waterTodayMl: number;
 }
 
 export function QuickActionSheet({
   open,
   onClose,
+  onLogWeight,
   onScanMeal,
   onWriteMeal,
   onScanBarcode,
@@ -51,86 +57,42 @@ export function QuickActionSheet({
   onOpenActivity,
   onOpenMedical,
   onOpenGlossary,
+  onOpenTheme,
   waterTodayMl,
 }: QuickActionSheetProps) {
-  const actions = [
-    ...(onOpenGoals
+  const [showMoreTools, setShowMoreTools] = useState(false);
+
+  const primaryActions = [
+    ...(onLogWeight
       ? [
           {
-            id: "goals",
-            title: "Mes Objectifs",
-            subtitle: "Défis perso & félicitations",
-            icon: Trophy,
-            color: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+            id: "weight",
+            title: "Poids",
+            subtitle: "Saisie directe en 5 s",
+            icon: Scale,
+            color: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
             run: () => {
               onClose();
-              onOpenGoals();
+              onLogWeight();
             },
           },
         ]
       : []),
     {
       id: "meal",
-      title: "Photo Plat",
-      subtitle: "Calories & macros IA",
-      icon: Camera,
-      color: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-      run: () => {
-        onClose();
-        onScanMeal();
-      },
-    },
-    ...(onWriteMeal
-      ? [
-          {
-            id: "write_meal",
-            title: "Repas écrit",
-            subtitle: "Gratuit · ANSES Ciqual",
-            icon: PenLine,
-            color: "bg-emerald-500/15 text-emerald-200 border-emerald-400/35",
-            run: () => {
-              onClose();
-              onWriteMeal();
-            },
-          },
-        ]
-      : []),
-    {
-      id: "barcode",
-      title: "Code-barres",
-      subtitle: "OpenFoodFacts EAN",
-      icon: ScanBarcode,
-      color: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-      run: () => {
-        onClose();
-        onScanBarcode();
-      },
-    },
-    {
-      id: "fridge",
-      title: "Photo Frigo",
-      subtitle: "Recettes express",
-      icon: Refrigerator,
+      title: "Repas",
+      subtitle: "Photo, écrit ou code-barres",
+      icon: Utensils,
       color: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30",
       run: () => {
         onClose();
-        onOpenFridge();
-      },
-    },
-    {
-      id: "fasting",
-      title: "Jeûne / OMAD",
-      subtitle: "Timer & phases",
-      icon: Clock,
-      color: "bg-violet-500/15 text-violet-300 border-violet-500/30",
-      run: () => {
-        onClose();
-        onOpenFasting();
+        if (onWriteMeal) onWriteMeal();
+        else onScanMeal();
       },
     },
     {
       id: "water",
-      title: "Eau +250 mL",
+      title: "Eau (+250 mL)",
       subtitle: `Aujourd'hui : ${waterTodayMl} mL`,
       icon: Droplets,
       color: "bg-sky-500/15 text-sky-300 border-sky-500/30",
@@ -140,42 +102,99 @@ export function QuickActionSheet({
       },
     },
     {
+      id: "activity",
+      title: "Activité",
+      subtitle: "Séances & coach 3D",
+      icon: Footprints,
+      color: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+      run: () => {
+        onClose();
+        onOpenActivity?.();
+      },
+    },
+  ];
+
+  const secondaryTools = [
+    {
+      id: "photo_meal",
+      title: "Photo du plat",
+      icon: Utensils,
+      run: () => {
+        onClose();
+        onScanMeal();
+      },
+    },
+    {
+      id: "barcode",
+      title: "Code-barres",
+      icon: ScanBarcode,
+      run: () => {
+        onClose();
+        onScanBarcode();
+      },
+    },
+    {
+      id: "fridge",
+      title: "Recettes frigo",
+      icon: Refrigerator,
+      run: () => {
+        onClose();
+        onOpenFridge();
+      },
+    },
+    {
+      id: "fasting",
+      title: "Jeûne (optionnel)",
+      icon: Clock,
+      run: () => {
+        onClose();
+        onOpenFasting();
+      },
+    },
+    {
       id: "watch",
-      title: "Montre & Santé",
-      subtitle: "Samsung / Apple / BLE",
+      title: "Montre & capteurs",
       icon: Watch,
-      color: "bg-rose-500/15 text-rose-300 border-rose-500/30",
       run: () => {
         onClose();
         onOpenWearables();
       },
     },
-    ...(onOpenFwAi
+    ...(onOpenGoals
       ? [
           {
-            id: "fw_ai",
-            title: "Coach FW AI",
-            subtitle: "Assistant nutrition & bilan",
-            icon: Sparkles,
-            color: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+            id: "goals",
+            title: "Objectifs",
+            icon: Trophy,
             run: () => {
               onClose();
-              onOpenFwAi();
+              onOpenGoals();
             },
           },
         ]
       : []),
-    ...(onOpenActivity
+    ...(onOpenTheme
       ? [
           {
-            id: "activity",
-            title: "Sport & Coach 3D",
-            subtitle: "44 exercices guidés",
-            icon: Footprints,
-            color: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+            id: "theme",
+            title: "Couleur & thème",
+            icon: Palette,
             run: () => {
               onClose();
-              onOpenActivity();
+              onOpenTheme();
+            },
+          },
+        ]
+      : []),
+    ...(onOpenFwAi
+      ? [
+          {
+            id: "fw_ai",
+            title: "Coach IA",
+            icon: Sparkles,
+            run: () => {
+              onClose();
+              onOpenFwAi();
             },
           },
         ]
@@ -184,10 +203,8 @@ export function QuickActionSheet({
       ? [
           {
             id: "medical",
-            title: "Veille Médicale",
-            subtitle: "Études & recommandations",
+            title: "Repères santé",
             icon: BookOpen,
-            color: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30",
             run: () => {
               onClose();
               onOpenMedical();
@@ -199,10 +216,8 @@ export function QuickActionSheet({
       ? [
           {
             id: "glossary",
-            title: "Lexique Santé",
-            subtitle: "Termes clairs sans jargon",
+            title: "Lexique clair",
             icon: HelpCircle,
-            color: "bg-sky-500/15 text-sky-300 border-sky-500/30",
             run: () => {
               onClose();
               onOpenGlossary();
@@ -216,35 +231,74 @@ export function QuickActionSheet({
     <DetailSheet
       open={open}
       onClose={onClose}
-      title="Action rapide"
-      subtitle="Ajoutez un repère ou lancez un module en 1 seconde"
+      title="Ajouter"
+      subtitle="Les 4 actions essentielles du quotidien"
       size="md"
     >
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {actions.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                triggerLightHaptic();
-                item.run();
-              }}
-              className="flex flex-col items-start gap-2 rounded-2xl border border-slate-500/20 bg-slate-500/10 p-3.5 text-left transition hover:border-emerald-400/40 hover:bg-emerald-500/10 active:scale-[0.98]"
-            >
-              <span
-                className={`flex h-10 w-10 items-center justify-center rounded-xl border ${item.color}`}
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          {primaryActions.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  triggerLightHaptic();
+                  item.run();
+                }}
+                className="flex min-h-[92px] flex-col items-start justify-between gap-2 rounded-2xl border border-slate-500/25 bg-slate-500/10 p-4 text-left transition hover:border-emerald-400/45 hover:bg-emerald-500/10 active:scale-[0.98]"
               >
-                <Icon className="h-5 w-5" />
-              </span>
-              <div>
-                <p className="text-sm font-bold text-white">{item.title}</p>
-                <p className="text-[11px] text-slate-400">{item.subtitle}</p>
-              </div>
-            </button>
-          );
-        })}
+                <span
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl border ${item.color}`}
+                >
+                  <Icon className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-sm font-extrabold text-white">{item.title}</p>
+                  <p className="text-[11px] text-slate-400">{item.subtitle}</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="border-t border-slate-500/20 pt-3">
+          <button
+            type="button"
+            onClick={() => setShowMoreTools((v) => !v)}
+            className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-slate-500/20 bg-slate-500/5 px-3.5 py-2 text-xs font-semibold text-slate-300 hover:border-slate-400/40 hover:text-white"
+          >
+            <span>Plus d&apos;outils (frigo, code-barres, montre, couleur…)</span>
+            {showMoreTools ? (
+              <ChevronUp className="h-4 w-4 shrink-0" />
+            ) : (
+              <ChevronDown className="h-4 w-4 shrink-0" />
+            )}
+          </button>
+
+          {showMoreTools && (
+            <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {secondaryTools.map((tool) => {
+                const Icon = tool.icon;
+                return (
+                  <button
+                    key={tool.id}
+                    type="button"
+                    onClick={() => {
+                      triggerLightHaptic();
+                      tool.run();
+                    }}
+                    className="flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-500/20 bg-slate-500/10 px-3 py-2 text-left text-xs font-semibold text-slate-200 hover:border-emerald-400/40"
+                  >
+                    <Icon className="h-4 w-4 shrink-0 text-emerald-300" />
+                    <span className="truncate">{tool.title}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </DetailSheet>
   );

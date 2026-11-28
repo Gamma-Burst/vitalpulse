@@ -173,7 +173,7 @@ export function EnergyActivityChart({
           </span>
           <span className="inline-flex items-center gap-1.5 text-violet-200">
             <span className="w-4 border-t-2 border-dashed border-violet-400 inline-block" />
-            Seuil vital MB ({referenceBmrKcal} kcal)
+            Métabolisme de repos estimé ({referenceBmrKcal} kcal)
           </span>
           <span className="inline-flex items-center gap-1.5 text-sky-300">
             <span className="w-4 h-0.5 bg-sky-400 inline-block" />

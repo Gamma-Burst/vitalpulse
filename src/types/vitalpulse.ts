@@ -149,6 +149,7 @@ export interface UserProfile {
   isDemoProfile?: boolean;
   onboardingCompleted?: boolean;
   preferredFasting?: FastingProtocolId;
+  homePriority?: "weight" | "nutrition" | "activity";
 }
 
 export interface MacroTotals {

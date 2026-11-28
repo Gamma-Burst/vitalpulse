@@ -238,7 +238,7 @@ export function FastingView({
         </div>
       )}
 
-      {/* Carte centrale type YAZIO revisitée */}
+      {/* Carte centrale de suivi du jeûne */}
       <section className="vp-card rounded-3xl px-5 py-6 text-center sm:px-8">
         <h2 className="font-display text-2xl font-extrabold tracking-tight text-white">
           {live.headlineFr}
@@ -312,7 +312,7 @@ export function FastingView({
                 className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-slate-500/30 bg-slate-500/10 px-5 py-2.5 text-xs font-semibold text-slate-300 hover:bg-slate-500/20"
               >
                 <CalendarClock className="h-3.5 w-3.5" />
-                Planifier demain 18:00 (style YAZIO)
+                Planifier demain 18:00
               </button>
             </>
           ) : live.mode === "scheduled" ? (

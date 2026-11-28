@@ -135,6 +135,11 @@ export function sanitizeUserProfile(raw?: Partial<UserProfile>): UserProfile {
       ? { onboardingCompleted: raw.onboardingCompleted }
       : {}),
     ...(raw?.preferredFasting ? { preferredFasting: raw.preferredFasting } : {}),
+    ...(raw?.homePriority === "weight" ||
+    raw?.homePriority === "nutrition" ||
+    raw?.homePriority === "activity"
+      ? { homePriority: raw.homePriority }
+      : {}),
   };
 
   if (raw?.waistCm !== undefined && Number.isFinite(Number(raw.waistCm))) {

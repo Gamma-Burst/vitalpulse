@@ -295,7 +295,7 @@ export function FastingHorseshoeArc({
             transform={`rotate(135 ${cx} ${cy})`}
           />
 
-          {/* Pastille icône au point de départ (style YAZIO) */}
+          {/* Pastille icône au point de départ */}
           <g transform={`translate(${badgeX}, ${badgeY})`}>
             <circle
               r={18}

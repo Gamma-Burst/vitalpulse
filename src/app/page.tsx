@@ -15,13 +15,16 @@ import {
   HelpCircle,
   LayoutDashboard,
   Moon,
+  Palette,
   Plus,
   Ruler,
   ScanBarcode,
   Sparkles,
   Sun,
+  TrendingUp,
   Trophy,
   UserCheck,
+  Utensils,
   Watch,
 } from "lucide-react";
 import {
@@ -78,6 +81,14 @@ import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { BarcodeScannerModal } from "@/components/BarcodeScannerModal";
 import { WearablesSyncSheet } from "@/components/WearablesSyncSheet";
 import { QuickActionSheet } from "@/components/ui/QuickActionSheet";
+import { QuickWeightSheet } from "@/components/ui/QuickWeightSheet";
+import { ThemeColorSheet } from "@/components/ui/ThemeColorSheet";
+import {
+  ACCENT_STORAGE_KEY,
+  applyAccentColorToDocument,
+  DEFAULT_ACCENT_HEX,
+  normalizeHexColor,
+} from "@/lib/theme-accent";
 import { FolloWeightLogo } from "@/components/ui/FolloWeightLogo";
 import { FwAiCoachView } from "@/components/FwAiCoachView";
 import { SubscriptionModal } from "@/components/SubscriptionModal";
@@ -133,15 +144,57 @@ const TABS: {
   shortLabel: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: "dashboard", label: "Dashboard", shortLabel: "Accueil", icon: LayoutDashboard },
-  { id: "fw_ai", label: "Coach FW AI", shortLabel: "FW AI", icon: Sparkles },
-  { id: "scanner", label: "Scanner Plat", shortLabel: "Plat", icon: Camera },
+  { id: "dashboard", label: "Accueil", shortLabel: "Accueil", icon: LayoutDashboard },
+  { id: "scanner", label: "Nutrition", shortLabel: "Nutrition", icon: Utensils },
   { id: "fridge", label: "Frigo & Recettes", shortLabel: "Frigo", icon: ChefHat },
-  { id: "fasting", label: "Jeûne & OMAD", shortLabel: "Jeûne", icon: Clock },
-  { id: "activity", label: "Pas & Exercices", shortLabel: "Bouger", icon: Footprints },
-  { id: "bodylab", label: "Corps & Bilans", shortLabel: "Corps", icon: Ruler },
-  { id: "profile", label: "Profil, IMC & Push", shortLabel: "Profil", icon: UserCheck },
-  { id: "medical", label: "Veille Médicale", shortLabel: "Science", icon: BookOpen },
+  { id: "fasting", label: "Jeûne (optionnel)", shortLabel: "Jeûne", icon: Clock },
+  { id: "activity", label: "Activité", shortLabel: "Activité", icon: Footprints },
+  { id: "bodylab", label: "Progrès", shortLabel: "Progrès", icon: TrendingUp },
+  { id: "fw_ai", label: "Coach IA", shortLabel: "Coach IA", icon: Sparkles },
+  { id: "profile", label: "Profil & Réglages", shortLabel: "Profil", icon: UserCheck },
+  { id: "medical", label: "Repères Santé", shortLabel: "Santé", icon: BookOpen },
+];
+
+const DESKTOP_PRIMARY_TABS: {
+  id: TabId;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  isActive: (activeTab: TabId) => boolean;
+}[] = [
+  {
+    id: "dashboard",
+    label: "Accueil",
+    icon: LayoutDashboard,
+    isActive: (t) => t === "dashboard",
+  },
+  {
+    id: "scanner",
+    label: "Nutrition",
+    icon: Utensils,
+    isActive: (t) => t === "scanner" || t === "fridge" || t === "fasting",
+  },
+  {
+    id: "activity",
+    label: "Activité",
+    icon: Footprints,
+    isActive: (t) => t === "activity",
+  },
+  {
+    id: "bodylab",
+    label: "Progrès",
+    icon: TrendingUp,
+    isActive: (t) => t === "bodylab",
+  },
+];
+
+const DESKTOP_SECONDARY_TABS: {
+  id: TabId;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: "fw_ai", label: "Coach IA", icon: Sparkles },
+  { id: "profile", label: "Profil & réglages", icon: UserCheck },
+  { id: "medical", label: "Repères santé", icon: BookOpen },
 ];
 
 function mergeHealthConnectState(
@@ -219,6 +272,9 @@ export default function VitalPulseApp() {
   const [highlightedMealId, setHighlightedMealId] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [accentColor, setAccentColor] = useState<string>(DEFAULT_ACCENT_HEX);
+  const [themeColorOpen, setThemeColorOpen] = useState(false);
+  const [quickWeightOpen, setQuickWeightOpen] = useState(false);
   const [showOnboardingOverride, setShowOnboardingOverride] = useState(false);
   const [quickActionsOpen, setQuickActionsOpen] = useState(false);
   const [barcodeOpen, setBarcodeOpen] = useState(false);
@@ -429,6 +485,10 @@ export default function VitalPulseApp() {
         if (savedTheme === "light" || savedTheme === "dark") {
           setTheme(savedTheme);
         }
+        const savedAccent = window.localStorage.getItem(ACCENT_STORAGE_KEY);
+        if (savedAccent) {
+          setAccentColor(normalizeHexColor(savedAccent));
+        }
       } catch {
         // ignore storage errors
       }
@@ -454,12 +514,14 @@ export default function VitalPulseApp() {
     if (typeof document === "undefined") return;
     document.documentElement.dataset.theme = theme;
     document.documentElement.classList.toggle("dark", theme === "dark");
+    applyAccentColorToDocument(accentColor, theme);
     try {
       window.localStorage.setItem("vitalpulse_theme", theme);
+      window.localStorage.setItem(ACCENT_STORAGE_KEY, normalizeHexColor(accentColor));
     } catch {
       // ignore storage errors
     }
-  }, [theme]);
+  }, [theme, accentColor]);
 
   useEffect(() => {
     if (skipNextRestoreRef.current) {
@@ -919,7 +981,8 @@ export default function VitalPulseApp() {
   const showOnboardingWizard =
     !state.profile.onboardingCompleted || showOnboardingOverride;
 
-  const isPlateTab = activeTab === "scanner" || activeTab === "fridge";
+  const isNutritionTab =
+    activeTab === "scanner" || activeTab === "fridge" || activeTab === "fasting";
 
   return (
     <MotionConfig reducedMotion="user">
@@ -938,24 +1001,38 @@ export default function VitalPulseApp() {
         <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 border-r border-slate-500/15 bg-[var(--vp-surface)] p-4 justify-between sticky top-0 h-screen">
           <div className="space-y-5">
             <div className="flex items-center justify-between gap-2 px-1">
-              <FolloWeightLogo size={38} subtitle="Web & Android v4" />
-              <button
-                type="button"
-                onClick={() => {
-                  triggerLightHaptic();
-                  setTheme((t) => (t === "dark" ? "light" : "dark"));
-                }}
-                aria-label="Changer thème clair ou sombre"
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-500/25 bg-slate-500/10 text-slate-300 hover:border-emerald-400/40"
-              >
-                {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              </button>
+              <FolloWeightLogo size={38} subtitle="Web & Android" />
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerLightHaptic();
+                    setThemeColorOpen(true);
+                  }}
+                  aria-label="Personnaliser la couleur du thème"
+                  title="Couleur du thème"
+                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-500/25 bg-slate-500/10 text-emerald-300 hover:border-emerald-400/40"
+                >
+                  <Palette className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerLightHaptic();
+                    setTheme((t) => (t === "dark" ? "light" : "dark"));
+                  }}
+                  aria-label="Changer thème clair ou sombre"
+                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-500/25 bg-slate-500/10 text-slate-300 hover:border-emerald-400/40"
+                >
+                  {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
 
             <nav className="space-y-1">
-              {TABS.map((t) => {
+              {DESKTOP_PRIMARY_TABS.map((t) => {
                 const Icon = t.icon;
-                const active = activeTab === t.id;
+                const active = t.isActive(activeTab);
                 return (
                   <button
                     key={t.id}
@@ -982,6 +1059,31 @@ export default function VitalPulseApp() {
                   </button>
                 );
               })}
+
+              <div className="pt-2 mt-2 border-t border-slate-500/15 space-y-1">
+                {DESKTOP_SECONDARY_TABS.map((t) => {
+                  const Icon = t.icon;
+                  const active = activeTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        triggerLightHaptic();
+                        navigateToTab(t.id);
+                      }}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition ${
+                        active
+                          ? "bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-400/35"
+                          : "text-slate-400 hover:bg-slate-500/10 hover:text-slate-200"
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </nav>
 
             <div className="space-y-2 pt-2 border-t border-slate-500/15">
@@ -1128,6 +1230,18 @@ export default function VitalPulseApp() {
                 type="button"
                 onClick={() => {
                   triggerLightHaptic();
+                  setThemeColorOpen(true);
+                }}
+                aria-label="Couleur et apparence du thème"
+                title="Couleur et thème"
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-500/25 bg-slate-500/10 text-emerald-300"
+              >
+                <Palette className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerLightHaptic();
                   setTheme((t) => (t === "dark" ? "light" : "dark"));
                 }}
                 aria-label="Basculer thème clair ou sombre"
@@ -1138,10 +1252,10 @@ export default function VitalPulseApp() {
             </div>
           </header>
 
-          {/* Segmented Sub-Nav mobile quand sur Scanner / Frigo */}
-          {isPlateTab && (
-            <div className="lg:hidden px-4 pt-3">
-              <div className="grid grid-cols-4 gap-1 rounded-2xl border border-slate-500/20 bg-slate-500/10 p-1 text-[11px] font-bold">
+          {/* Sous-navigation Nutrition unifiée (Photo · Écrit · Frigo · Jeûne · Code-barres) */}
+          {isNutritionTab && (
+            <div className="px-4 pt-3">
+              <div className="grid grid-cols-5 gap-1 rounded-2xl border border-slate-500/20 bg-slate-500/10 p-1 text-[11px] font-bold">
                 <button
                   type="button"
                   onClick={() => {
@@ -1204,11 +1318,29 @@ export default function VitalPulseApp() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setActiveTab("fasting")}
+                  className={`relative overflow-hidden rounded-xl py-2 px-1 transition ${
+                    activeTab === "fasting"
+                      ? "text-slate-950"
+                      : "text-slate-300"
+                  }`}
+                >
+                  {activeTab === "fasting" && (
+                    <motion.span
+                      layoutId="plate-subnav-pill"
+                      transition={SPRING_PILL}
+                      className="absolute inset-0 rounded-xl bg-emerald-500"
+                    />
+                  )}
+                  <span className="relative z-10">Jeûne</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setBarcodeOpen(true)}
                   className="inline-flex items-center justify-center gap-1 rounded-xl py-2 px-1 text-amber-300 hover:bg-amber-500/15"
                 >
-                  <ScanBarcode className="h-3.5 w-3.5" />
-                  EAN
+                  <ScanBarcode className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">Scan</span>
                 </button>
               </div>
             </div>
@@ -1439,6 +1571,7 @@ export default function VitalPulseApp() {
                   setScannerEntryMode("photo");
                   navigateToTab("scanner");
                 }}
+                onOpenQuickWeight={() => setQuickWeightOpen(true)}
               />
             )}
 
@@ -1540,6 +1673,7 @@ export default function VitalPulseApp() {
                 todayBalance={todayBalance}
                 recentBalances={recentBalances}
                 todayWorkouts={todayWorkouts}
+                allWorkouts={state.workouts}
                 difficultDayDates={state.difficultDayDates}
                 onUpdateSteps={updateTodaySteps}
                 onUpdateStepGoal={(goal: number) => updateProfilePatch({ dailyStepGoal: goal })}
@@ -1547,6 +1681,20 @@ export default function VitalPulseApp() {
                   commitState((prev) => ({
                     ...prev,
                     workouts: [session, ...prev.workouts],
+                  }))
+                }
+                onDeleteWorkout={(sessionId: string) =>
+                  commitState((prev) => ({
+                    ...prev,
+                    workouts: prev.workouts.filter((w) => w.id !== sessionId),
+                  }))
+                }
+                onUpdateWorkout={(updated: WorkoutSession) =>
+                  commitState((prev) => ({
+                    ...prev,
+                    workouts: prev.workouts.map((w) =>
+                      w.id === updated.id ? updated : w
+                    ),
                   }))
                 }
                 onActivateDifficultDay={(dateKey: string) =>
@@ -1571,6 +1719,7 @@ export default function VitalPulseApp() {
                 onOpenGoalsModal={() => setGoalsModalOpen(true)}
                 theme={theme}
                 onChangeTheme={setTheme}
+                onOpenThemeColor={() => setThemeColorOpen(true)}
                 onReopenOnboarding={() => setShowOnboardingOverride(true)}
                 onSaveProfile={(nextProfile: UserProfile) => updateProfilePatch(nextProfile)}
                 onSavedReturnHome={(msg: string) => {
@@ -1742,7 +1891,7 @@ export default function VitalPulseApp() {
           </main>
         </div>
 
-        {/* Dock flottant 5 slots Mobile (Accueil · Assiette · ＋ · Jeûne · Corps) */}
+        {/* Dock flottant 5 slots Mobile (Accueil · Nutrition · ＋ · Activité · Progrès) */}
         <nav
           aria-label="Navigation principale"
           className="vp-glass-dock vp-safe-pb lg:hidden fixed bottom-2 inset-x-3 z-40 rounded-3xl grid grid-cols-5 items-center px-1.5 py-1.5"
@@ -1753,7 +1902,7 @@ export default function VitalPulseApp() {
               triggerLightHaptic();
               navigateToTab("dashboard");
             }}
-            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[44px] ${
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[48px] ${
               activeTab === "dashboard" ? "text-emerald-400" : "text-slate-400"
             }`}
           >
@@ -1774,24 +1923,24 @@ export default function VitalPulseApp() {
               triggerLightHaptic();
               navigateToTab("scanner");
             }}
-            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[44px] ${
-              isPlateTab ? "text-emerald-400" : "text-slate-400"
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[48px] ${
+              isNutritionTab ? "text-emerald-400" : "text-slate-400"
             }`}
           >
-            {isPlateTab && (
+            {isNutritionTab && (
               <motion.span
                 layoutId="mobile-dock-pill"
                 transition={SPRING_PILL}
                 className="absolute inset-x-1 inset-y-0.5 rounded-2xl border border-emerald-400/35 bg-emerald-500/15"
               />
             )}
-            <Camera className="relative z-10 w-4 h-4" />
-            <span className="relative z-10">Assiette</span>
+            <Utensils className="relative z-10 w-4 h-4" />
+            <span className="relative z-10">Nutrition</span>
           </button>
 
           <motion.button
             type="button"
-            aria-label="Actions rapides"
+            aria-label="Ajouter"
             whileTap={{ scale: 0.9 }}
             transition={SPRING_SNAPPY}
             onClick={() => {
@@ -1807,21 +1956,21 @@ export default function VitalPulseApp() {
             type="button"
             onClick={() => {
               triggerLightHaptic();
-              navigateToTab("fasting");
+              navigateToTab("activity");
             }}
-            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[44px] ${
-              activeTab === "fasting" ? "text-amber-300" : "text-slate-400"
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[48px] ${
+              activeTab === "activity" ? "text-emerald-400" : "text-slate-400"
             }`}
           >
-            {activeTab === "fasting" && (
+            {activeTab === "activity" && (
               <motion.span
                 layoutId="mobile-dock-pill"
                 transition={SPRING_PILL}
-                className="absolute inset-x-1 inset-y-0.5 rounded-2xl border border-amber-400/35 bg-amber-400/15"
+                className="absolute inset-x-1 inset-y-0.5 rounded-2xl border border-emerald-400/35 bg-emerald-500/15"
               />
             )}
-            <Clock className="relative z-10 w-4 h-4" />
-            <span className="relative z-10">Jeûne</span>
+            <Footprints className="relative z-10 w-4 h-4" />
+            <span className="relative z-10">Activité</span>
           </button>
 
           <button
@@ -1830,7 +1979,7 @@ export default function VitalPulseApp() {
               triggerLightHaptic();
               navigateToTab("bodylab");
             }}
-            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[44px] ${
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-[10px] font-semibold min-h-[48px] ${
               activeTab === "bodylab" ? "text-emerald-400" : "text-slate-400"
             }`}
           >
@@ -1841,8 +1990,8 @@ export default function VitalPulseApp() {
                 className="absolute inset-x-1 inset-y-0.5 rounded-2xl border border-emerald-400/35 bg-emerald-500/15"
               />
             )}
-            <Sparkles className="relative z-10 w-4 h-4" />
-            <span className="relative z-10">Corps</span>
+            <TrendingUp className="relative z-10 w-4 h-4" />
+            <span className="relative z-10">Progrès</span>
           </button>
         </nav>
 
@@ -1850,6 +1999,7 @@ export default function VitalPulseApp() {
         <QuickActionSheet
           open={quickActionsOpen}
           onClose={() => setQuickActionsOpen(false)}
+          onLogWeight={() => setQuickWeightOpen(true)}
           onScanMeal={() => {
             setScannerEntryMode("photo");
             navigateToTab("scanner");
@@ -1868,7 +2018,62 @@ export default function VitalPulseApp() {
           onOpenActivity={() => navigateToTab("activity")}
           onOpenMedical={() => navigateToTab("medical")}
           onOpenGlossary={() => openGlossaryCatalog()}
+          onOpenTheme={() => setThemeColorOpen(true)}
           waterTodayMl={todayBalance.waterMl}
+        />
+
+        <QuickWeightSheet
+          open={quickWeightOpen}
+          onClose={() => setQuickWeightOpen(false)}
+          previousWeightKg={state.profile.weightKg}
+          previousDateLabel={
+            weightTrend.length > 0 ? weightTrend[weightTrend.length - 1].dateKey : undefined
+          }
+          previousWaistCm={state.profile.waistCm}
+          todayDateKey={todayKey}
+          onSaveWeight={({ weightKg, dateKey, timeHm, waistCm }) => {
+            const safeKg = roundToDecimals(weightKg, 2);
+            const safeWaist =
+              waistCm !== undefined ? roundToDecimals(waistCm, 1) : undefined;
+            const isoTs = `${dateKey}T${timeHm}:00`;
+            commitState((prev) => {
+              const nextWeights = [
+                ...prev.weights,
+                {
+                  id: `wt-${Date.now()}`,
+                  dateKey,
+                  timestamp: isoTs,
+                  weightKg: safeKg,
+                  waistCm: safeWaist,
+                },
+              ].sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+              const latest = nextWeights[nextWeights.length - 1];
+              return {
+                ...prev,
+                profile: {
+                  ...prev.profile,
+                  weightKg: latest ? latest.weightKg : safeKg,
+                  waistCm: safeWaist ?? prev.profile.waistCm,
+                },
+                weights: nextWeights,
+              };
+            });
+            notifySavedAndScrollHome(
+              safeWaist !== undefined
+                ? `Pesée enregistrée : ${safeKg.toFixed(1).replace(".", ",")} kg · Taille ${safeWaist.toFixed(1).replace(".", ",")} cm.`
+                : `Pesée enregistrée : ${safeKg.toFixed(1).replace(".", ",")} kg.`
+            );
+          }}
+          onOpenTrends={() => navigateToTab("bodylab")}
+        />
+
+        <ThemeColorSheet
+          open={themeColorOpen}
+          onClose={() => setThemeColorOpen(false)}
+          theme={theme}
+          onChangeTheme={setTheme}
+          accentColor={accentColor}
+          onChangeAccentColor={(hex) => setAccentColor(normalizeHexColor(hex))}
         />
 
         <GoalsManagerModal

@@ -2,12 +2,15 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { Pause, Play, RotateCcw } from "lucide-react";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import gsap from "gsap";
+import { Pause, Play, RotateCcw, SkipBack } from "lucide-react";
 import {
   evaluateMovementPose,
   type ExerciseMoveStep,
   type Vec3Deg,
 } from "@/lib/exercise-biomechanics";
+import { COACH_3D_MANIFEST, getPilotClipEntry } from "@/lib/coach-3d-manifest";
 import { CameraViewPreset, MuscleGroupId } from "@/types/vitalpulse";
 
 const DEG2RAD = Math.PI / 180;
@@ -92,20 +95,74 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
     lastY: 0,
   });
 
+  const initialAngles = getCameraAngles(move.defaultCamera);
+  const camRigRef = useRef<{ azimuth: number; polar: number; dist: number; targetY: number }>({
+    ...initialAngles,
+  });
+  const cueBadgeRef = useRef<HTMLSpanElement | null>(null);
+  const requestRenderRef = useRef<(() => void) | null>(null);
+  const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+  const activeActionRef = useRef<THREE.AnimationAction | null>(null);
+
   // Synchroniser caméra par défaut lors d'un changement de sous-mouvement
   const animClockRef = useRef<{ elapsedSec: number; prevRep: number }>({
     elapsedSec: 0,
     prevRep: 1,
   });
 
+  const animateCameraPreset = (preset: CameraViewPreset, instant = false) => {
+    const target = getCameraAngles(preset);
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    gsap.killTweensOf(camRigRef.current);
+    gsap.killTweensOf(userOrbitRef.current);
+    userOrbitRef.current.yaw = 0;
+    userOrbitRef.current.pitch = 0;
+    if (instant || reduced) {
+      camRigRef.current.azimuth = target.azimuth;
+      camRigRef.current.polar = target.polar;
+      camRigRef.current.dist = target.dist;
+      camRigRef.current.targetY = target.targetY;
+      requestRenderRef.current?.();
+      return;
+    }
+    gsap.to(camRigRef.current, {
+      azimuth: target.azimuth,
+      polar: target.polar,
+      dist: target.dist,
+      targetY: target.targetY,
+      duration: 0.58,
+      ease: "power2.out",
+      overwrite: "auto",
+      onUpdate: () => requestRenderRef.current?.(),
+    });
+  };
+
   useEffect(() => {
     setCameraPreset(move.defaultCamera);
     cameraPresetRef.current = move.defaultCamera;
-    userOrbitRef.current.yaw = 0;
-    userOrbitRef.current.pitch = 0;
     animClockRef.current = { elapsedSec: 0, prevRep: 1 };
     setRepCount(1);
+    animateCameraPreset(move.defaultCamera, false);
   }, [move.id, move.defaultCamera]);
+
+  useEffect(() => {
+    if (!cueBadgeRef.current) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+    gsap.fromTo(
+      cueBadgeRef.current,
+      { scale: 0.94, opacity: 0.72 },
+      { scale: 1, opacity: 1, duration: 0.28, ease: "power2.out", overwrite: "auto" }
+    );
+  }, [hudState.isConcentric]);
+
+  useEffect(() => {
+    requestRenderRef.current?.();
+  }, [isPlaying, speed, move.id]);
 
   const onUnavailableRef = useRef(onWebGLUnavailable);
   onUnavailableRef.current = onWebGLUnavailable;
@@ -688,8 +745,9 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
     backpackMesh.position.set(0, 0.1, -0.15);
     chest.add(backpackMesh);
 
-    // Boucle de rendu principale
+    // Boucle de rendu principale + support GLTFLoader / AnimationMixer + économie batterie
     let rafId = 0;
+    let disposed = false;
     let lastTime = performance.now();
     let hudTimer = 0;
     const tempV1 = new THREE.Vector3();
@@ -701,6 +759,62 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
     const camPos = new THREE.Vector3(1.6, 1.5, 2.7);
     const camTarget = new THREE.Vector3(0, 0.9, 0);
 
+    // Charge un GLB Tripo/Blender dès qu'un modèle vérifié est déclaré dans COACH_3D_MANIFEST
+    const glbGroup = new THREE.Group();
+    glbGroup.visible = false;
+    scene.add(glbGroup);
+    if (COACH_3D_MANIFEST.hasVerifiedGlb) {
+      const pilotEntry = getPilotClipEntry(moveRef.current.archetype);
+      const modelUrl = pilotEntry?.glbClipUrl || COACH_3D_MANIFEST.masterModelUrl;
+      const loader = new GLTFLoader();
+      loader.load(
+        modelUrl,
+        (gltf) => {
+          if (disposed) return;
+          const loadedScene = gltf.scene;
+          const box = new THREE.Box3().setFromObject(loadedScene);
+          const size = new THREE.Vector3();
+          box.getSize(size);
+          if (size.y > 0.01) {
+            const scale = 1.72 / size.y;
+            loadedScene.scale.setScalar(scale);
+          }
+          const scaledBox = new THREE.Box3().setFromObject(loadedScene);
+          const center = new THREE.Vector3();
+          scaledBox.getCenter(center);
+          loadedScene.position.set(-center.x, -scaledBox.min.y, -center.z);
+          loadedScene.traverse((obj) => {
+            if ((obj as THREE.Mesh).isMesh) {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+            }
+          });
+          glbGroup.add(loadedScene);
+          characterRoot.visible = false;
+          glbGroup.visible = true;
+
+          if (gltf.animations.length > 0) {
+            const mixer = new THREE.AnimationMixer(loadedScene);
+            const targetClip =
+              (pilotEntry
+                ? gltf.animations.find((c) => c.name === pilotEntry.clipName)
+                : undefined) ?? gltf.animations[0];
+            const action = mixer.clipAction(targetClip);
+            action.play();
+            mixerRef.current = mixer;
+            activeActionRef.current = action;
+          }
+          requestRenderRef.current?.();
+        },
+        undefined,
+        () => {
+          // Repli silencieux sur le coach articulé Three.js si GLB indisponible
+          characterRoot.visible = true;
+          glbGroup.visible = false;
+        }
+      );
+    }
+
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const w = Math.max(240, Math.round(entry.contentRect.width));
@@ -708,12 +822,13 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
+        renderOnce(performance.now());
       }
     });
     ro.observe(container);
 
-    const renderFrame = (now: number) => {
-      rafId = requestAnimationFrame(renderFrame);
+    const renderOnce = (now: number) => {
+      if (disposed) return;
       const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
       lastTime = now;
 
@@ -721,6 +836,10 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
       const cycleSec = Math.max(0.65, curMove.cycleSeconds);
       if (isPlayingRef.current) {
         animClockRef.current.elapsedSec += dt * speedRef.current;
+        if (mixerRef.current) {
+          mixerRef.current.timeScale = speedRef.current;
+          mixerRef.current.update(dt);
+        }
       }
 
       const rawCycles = animClockRef.current.elapsedSec / cycleSec;
@@ -897,22 +1016,21 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
         attr.needsUpdate = true;
       }
 
-      // Caméra douce combinant preset + orbite tactile
-      const presetCfg = getCameraAngles(cameraPresetRef.current);
-      const az = presetCfg.azimuth + userOrbitRef.current.yaw;
-      const pol = THREE.MathUtils.clamp(presetCfg.polar + userOrbitRef.current.pitch, 0.04, 0.85);
-      const r = presetCfg.dist;
+      // Caméra pilotée par GSAP + orbite tactile
+      const rigCfg = camRigRef.current;
+      const az = rigCfg.azimuth + userOrbitRef.current.yaw;
+      const pol = THREE.MathUtils.clamp(rigCfg.polar + userOrbitRef.current.pitch, 0.04, 0.85);
+      const r = rigCfg.dist;
 
       const desiredPos = new THREE.Vector3(
         Math.sin(az) * Math.cos(pol) * r,
-        presetCfg.targetY + Math.sin(pol) * r,
+        rigCfg.targetY + Math.sin(pol) * r,
         Math.cos(az) * Math.cos(pol) * r
       );
-      const desiredTarget = new THREE.Vector3(0, presetCfg.targetY, 0);
+      const desiredTarget = new THREE.Vector3(0, rigCfg.targetY, 0);
 
-      const damp = 1 - Math.exp(-8 * dt);
-      camPos.lerp(desiredPos, damp);
-      camTarget.lerp(desiredTarget, damp);
+      camPos.copy(desiredPos);
+      camTarget.copy(desiredTarget);
       camera.position.copy(camPos);
       camera.lookAt(camTarget);
 
@@ -929,11 +1047,62 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
       }
     };
 
-    rafId = requestAnimationFrame(renderFrame);
+    const tick = (now: number) => {
+      if (disposed) return;
+      renderOnce(now);
+      const isTweeningCam = gsap.isTweening(camRigRef.current);
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
+      ) {
+        rafId = 0;
+        return;
+      }
+      if (isPlayingRef.current || userOrbitRef.current.dragging || isTweeningCam) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
+      }
+    };
+
+    const scheduleRender = () => {
+      if (disposed) return;
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
+      ) {
+        return;
+      }
+      if (!rafId) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    requestRenderRef.current = scheduleRender;
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        scheduleRender();
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    scheduleRender();
 
     return () => {
-      cancelAnimationFrame(rafId);
+      disposed = true;
+      requestRenderRef.current = null;
+      document.removeEventListener("visibilitychange", onVisibility);
+      gsap.killTweensOf(camRigRef.current);
+      if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
+      if (mixerRef.current) {
+        mixerRef.current.stopAllAction();
+        mixerRef.current = null;
+      }
       for (const g of disposeGeos) g.dispose();
       for (const m of disposeMats) m.dispose();
       renderer.dispose();
@@ -962,10 +1131,10 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
               type="button"
               onClick={() => {
                 setCameraPreset(cam.id);
-                userOrbitRef.current.yaw = 0;
-                userOrbitRef.current.pitch = 0;
+                cameraPresetRef.current = cam.id;
+                animateCameraPreset(cam.id, false);
               }}
-              className={`rounded-lg px-2 py-1 font-semibold transition ${
+              className={`rounded-lg px-2.5 py-1.5 font-semibold transition ${
                 cameraPreset === cam.id
                   ? "bg-sky-500 text-slate-950"
                   : "bg-slate-800 text-slate-300 hover:bg-slate-700"
@@ -976,11 +1145,11 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
           ))}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setSpeed((s) => (s === 1 ? 0.5 : 1))}
-            className={`rounded-lg border px-2 py-1 font-bold tabular-nums transition ${
+            className={`rounded-lg border px-2 py-1.5 font-bold tabular-nums transition ${
               speed === 0.5
                 ? "border-amber-400 bg-amber-500/20 text-amber-200"
                 : "border-slate-700 bg-slate-800 text-slate-200 hover:border-slate-500"
@@ -992,7 +1161,7 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
             type="button"
             onClick={() => setIsPlaying((p) => !p)}
             aria-label={isPlaying ? "Mettre l'animation en pause" : "Lire l'animation"}
-            className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 font-bold text-slate-950 hover:bg-emerald-400"
+            className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1.5 font-bold text-slate-950 hover:bg-emerald-400"
           >
             {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
             {isPlaying ? "Pause" : "Lire"}
@@ -1000,14 +1169,33 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
           <button
             type="button"
             onClick={() => {
-              userOrbitRef.current.yaw = 0;
-              userOrbitRef.current.pitch = 0;
+              animClockRef.current = { elapsedSec: 0, prevRep: 1 };
+              setRepCount(1);
+              if (activeActionRef.current) {
+                activeActionRef.current.reset();
+              }
+              requestRenderRef.current?.();
             }}
-            title="Recentrer la caméra"
-            aria-label="Recentrer la caméra"
-            className="rounded-lg bg-slate-800 p-1 text-slate-300 hover:bg-slate-700"
+            title="Redémarrer la répétition"
+            aria-label="Redémarrer l'animation"
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 text-slate-200 hover:bg-slate-700"
+          >
+            <SkipBack className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Redémarrer</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCameraPreset(move.defaultCamera);
+              cameraPresetRef.current = move.defaultCamera;
+              animateCameraPreset(move.defaultCamera, false);
+            }}
+            title="Réinitialiser la caméra"
+            aria-label="Réinitialiser la caméra"
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 text-slate-300 hover:bg-slate-700"
           >
             <RotateCcw className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Réinitialiser</span>
           </button>
         </div>
       </div>
@@ -1017,10 +1205,12 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
         <div
           ref={hostRef}
           onPointerDown={(e) => {
+            gsap.killTweensOf(camRigRef.current);
             userOrbitRef.current.dragging = true;
             userOrbitRef.current.lastX = e.clientX;
             userOrbitRef.current.lastY = e.clientY;
             e.currentTarget.setPointerCapture(e.pointerId);
+            requestRenderRef.current?.();
           }}
           onPointerMove={(e) => {
             if (!userOrbitRef.current.dragging) return;
@@ -1030,6 +1220,7 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
             userOrbitRef.current.lastY = e.clientY;
             userOrbitRef.current.yaw -= dx * 0.012;
             userOrbitRef.current.pitch = Math.max(-0.22, Math.min(0.6, userOrbitRef.current.pitch + dy * 0.008));
+            requestRenderRef.current?.();
           }}
           onPointerUp={(e) => {
             userOrbitRef.current.dragging = false;
@@ -1059,7 +1250,8 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
         {/* Badge phase effort */}
         <div className="pointer-events-none absolute top-2.5 right-2.5">
           <span
-            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide backdrop-blur ${
+            ref={cueBadgeRef}
+            className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide backdrop-blur ${
               hudState.isConcentric
                 ? "border border-rose-400/45 bg-rose-500/20 text-rose-200"
                 : "border border-emerald-400/40 bg-emerald-500/15 text-emerald-200"

@@ -1,0 +1,17 @@
+{
+  "operation": "text",
+  "params": {
+    "model": "v3.1-20260211",
+    "prompt": "One neutral adult athletic fitness coach character standing in symmetrical A-pose, wearing matte emerald green fitted sportswear t-shirt, charcoal grey athletic shorts, and clean sneakers, separated arms and legs without touching torso, readable anatomy, neutral friendly face, PBR materials, no floating accessories, no text.",
+    "negative_prompt": "weapons, armor, cape, merged arms, extra limbs, text, watermark, noisy background",
+    "texture": true,
+    "pbr": true,
+    "texture_version": "v3.5-20260815",
+    "texture_quality": "detailed",
+    "delight": true,
+    "geometry_quality": "standard",
+    "face_limit": 28000,
+    "model_seed": 202611,
+    "texture_seed": 281126
+  }
+}

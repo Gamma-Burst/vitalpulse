@@ -25,6 +25,7 @@
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "framer-motion": "^12.43.0",
+    "gsap": "^3.15.1",
     "lucide-react": "^0.511.0",
     "next": "^15.3.3",
     "react": "^19.0.0",

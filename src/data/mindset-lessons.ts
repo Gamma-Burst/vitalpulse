@@ -27,7 +27,7 @@ export const MINDSET_LESSONS: MindsetLesson[] = [
     insightFr:
       "L'envie émotionnelle ou d'ennui monte en 3 minutes pour un aliment précis. La faim physique s'installe graduellement.",
     actionFr: "Buvez 250 mL d'eau et attendez 8 minutes avant de décider de manger.",
-    scienceRef: "Noom Behavioral CBT Framework",
+    scienceRef: "Approche cognitivo-comportementale (TCC)",
   },
   {
     id: "mind-3",

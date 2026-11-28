@@ -69,7 +69,12 @@
   --vp-border-strong: rgba(52, 211, 153, 0.28);
   --vp-text: #f3f7f4;
   --vp-text-muted: #9eb2aa;
-  --vp-accent: #2fe09b;
+  --vp-accent: #10b981;
+  --vp-accent-text: #6ee7b7;
+  --vp-accent-rgb: 16, 185, 129;
+  --vp-accent-contrast: #06130e;
+  --vp-accent-soft: rgba(16, 185, 129, 0.16);
+  --vp-accent-border: rgba(52, 211, 153, 0.34);
   --vp-fasting-arc: #fbbf24;
   --vp-fasting-track: rgba(251, 191, 36, 0.16);
   --vp-shadow: 0 20px 50px -24px rgba(0, 0, 0, 0.72);
@@ -95,6 +100,11 @@
   --vp-text: #0f172a;
   --vp-text-muted: #334155;
   --vp-accent: #047857;
+  --vp-accent-text: #047857;
+  --vp-accent-rgb: 4, 120, 87;
+  --vp-accent-contrast: #ffffff;
+  --vp-accent-soft: rgba(4, 120, 87, 0.13);
+  --vp-accent-border: rgba(4, 120, 87, 0.38);
   --vp-fasting-arc: #d97706;
   --vp-fasting-track: #fde68a;
   --vp-shadow: 0 14px 36px -22px rgba(15, 23, 42, 0.14);
@@ -143,7 +153,7 @@ body {
 .vp-card-accent {
   background: linear-gradient(
     145deg,
-    rgba(16, 185, 129, 0.14) 0%,
+    rgba(var(--vp-accent-rgb), 0.15) 0%,
     var(--vp-surface) 58%,
     rgba(6, 182, 212, 0.1) 100%
   );
@@ -152,8 +162,57 @@ body {
 }
 
 [data-theme="light"] .vp-card-accent {
-  background: linear-gradient(145deg, #ecfdf5 0%, #ffffff 55%, #eff6ff 100%);
-  border: 1px solid rgba(4, 120, 87, 0.28);
+  background: linear-gradient(
+    145deg,
+    rgba(var(--vp-accent-rgb), 0.1) 0%,
+    #ffffff 55%,
+    rgba(14, 165, 233, 0.08) 100%
+  );
+  border: 1px solid var(--vp-border-strong);
+}
+
+/* Couleur d'accent personnalisée par l'utilisateur (préserve alertes/sémantique) */
+[data-custom-accent="true"] .bg-emerald-500,
+[data-custom-accent="true"] .bg-emerald-400 {
+  background-color: var(--vp-accent) !important;
+  color: var(--vp-accent-contrast) !important;
+}
+
+[data-custom-accent="true"] .hover\:bg-emerald-400:hover,
+[data-custom-accent="true"] .hover\:bg-emerald-500:hover {
+  background-color: var(--vp-accent) !important;
+  filter: brightness(1.06);
+  color: var(--vp-accent-contrast) !important;
+}
+
+[data-custom-accent="true"] .text-emerald-100,
+[data-custom-accent="true"] .text-emerald-200,
+[data-custom-accent="true"] .text-emerald-300,
+[data-custom-accent="true"] .text-emerald-400 {
+  color: var(--vp-accent-text) !important;
+}
+
+[data-custom-accent="true"] .bg-emerald-500.text-slate-950,
+[data-custom-accent="true"] .bg-emerald-400.text-slate-950 {
+  color: var(--vp-accent-contrast) !important;
+}
+
+[data-custom-accent="true"] .bg-emerald-500\/10,
+[data-custom-accent="true"] .bg-emerald-500\/15,
+[data-custom-accent="true"] .bg-emerald-500\/20 {
+  background-color: var(--vp-accent-soft) !important;
+}
+
+[data-custom-accent="true"] .border-emerald-400,
+[data-custom-accent="true"] .border-emerald-400\/25,
+[data-custom-accent="true"] .border-emerald-400\/30,
+[data-custom-accent="true"] .border-emerald-400\/35,
+[data-custom-accent="true"] .border-emerald-400\/40,
+[data-custom-accent="true"] .border-emerald-400\/45,
+[data-custom-accent="true"] .border-emerald-400\/50,
+[data-custom-accent="true"] .border-emerald-400\/60,
+[data-custom-accent="true"] .border-emerald-500\/30 {
+  border-color: var(--vp-accent-border) !important;
 }
 
 /* Thème Clair Porcelaine Clinique (WCAG AA/AAA) */
