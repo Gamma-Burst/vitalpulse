@@ -11,6 +11,7 @@ import {
   WorkoutSession,
 } from "@/types/vitalpulse";
 import { evaluateBloodPanelDeterministically } from "@/lib/blood-panel-engine";
+import { createDefaultStreakState } from "@/lib/streak-engine";
 import type { VitalPulseState } from "@/lib/storage-db";
 
 function makeBodySilhouetteSvgDataUrl(opts: {
@@ -743,5 +744,12 @@ export function buildDemoSeedState(): VitalPulseState {
       visionScansUsedToday: 0,
     },
     medications: [],
+    streak: createDefaultStreakState({
+      gems: 255,
+      freezeInventory: 1,
+      bestStreak: 7,
+      rewardedDates: [d6, d5, d4, d3, d2, d1, d0],
+      claimedMilestoneDays: [3, 7],
+    }),
   };
 }

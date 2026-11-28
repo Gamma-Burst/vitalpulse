@@ -99,6 +99,9 @@ export async function listCloudPushDevices(): Promise<StoredCloudPushDevice[]> {
 
   const devices: StoredCloudPushDevice[] = [];
   for (const row of rows) {
+    if (typeof row.device_id === "string" && row.device_id.startsWith("streak_share:")) {
+      continue;
+    }
     try {
       const subscription = decryptPushSubscription(row.encrypted_subscription);
       pushSubscriptions.set(subscription.endpoint, subscription);

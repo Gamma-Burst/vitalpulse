@@ -747,4 +747,56 @@ export interface MedicationReminder {
   createdAt: string;
 }
 
+export type StreakDayVisualStatus =
+  | "active"
+  | "frozen"
+  | "repaired"
+  | "pending_today"
+  | "missed";
+
+export type StreakStatus =
+  | "active_today"
+  | "frozen_today"
+  | "at_risk"
+  | "broken_repairable"
+  | "inactive";
+
+export interface BrokenStreakSnapshot {
+  previousStreak: number;
+  brokenAtDateKey: string;
+  missedDateKeys: string[];
+}
+
+export interface StreakState {
+  gems: number;
+  freezeInventory: number;
+  frozenDates: string[];
+  repairedDates: string[];
+  manualCheckInDates: string[];
+  rewardedDates: string[];
+  claimedMilestoneDays: number[];
+  bestStreak: number;
+  lastAutoFreezeNoticeDateKey?: string | null;
+  brokenStreakSnapshot?: BrokenStreakSnapshot | null;
+  communityMemberId?: string;
+  communityShared?: boolean;
+  communityDisplayName?: string;
+  communityAvatarEmoji?: string;
+  communityMotto?: string;
+  cheeredMemberKeys?: string[];
+}
+
+export interface CommunityStreakEntry {
+  memberId: string;
+  displayName: string;
+  avatarEmoji: string;
+  currentStreak: number;
+  bestStreak: number;
+  milestoneLabel: string;
+  motto: string;
+  cheersCount: number;
+  sharedAt: string;
+  updatedAt: string;
+}
+
 

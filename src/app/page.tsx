@@ -11,6 +11,7 @@ import {
   Clock,
   Crown,
   Download,
+  Flame,
   Footprints,
   HelpCircle,
   LayoutDashboard,
@@ -95,6 +96,8 @@ import { FolloWeightLogo } from "@/components/ui/FolloWeightLogo";
 import { FwAiCoachView } from "@/components/FwAiCoachView";
 import { SubscriptionModal } from "@/components/SubscriptionModal";
 import { VoiceAutofillSheet } from "@/components/VoiceAutofillSheet";
+import { StreakSheet } from "@/components/StreakSheet";
+import { createDefaultStreakState, reconcileStreakState } from "@/lib/streak-engine";
 import {
   buildMealEntryFromVoiceAction,
   buildWorkoutSessionFromVoiceAction,
@@ -294,6 +297,7 @@ export default function VitalPulseApp() {
   const [subscriptionOpen, setSubscriptionOpen] = useState(false);
   const [subscriptionReasonFr, setSubscriptionReasonFr] = useState<string | null>(null);
   const [voiceAutofillOpen, setVoiceAutofillOpen] = useState(false);
+  const [streakSheetOpen, setStreakSheetOpen] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const savedNoticeTimerRef = useRef<number | null>(null);
   const tabScrollPositionsRef = useRef<Partial<Record<TabId, number>>>({});
@@ -714,6 +718,40 @@ export default function VitalPulseApp() {
     });
   }, [goalReconciliation]);
 
+  const streakReconciliation = useMemo(() => {
+    if (!state) return null;
+    return reconcileStreakState(
+      state.streak,
+      {
+        meals: state.meals,
+        waters: state.waters,
+        steps: state.steps,
+        workouts: state.workouts,
+        weights: state.weights,
+        measurements: state.measurements,
+        fasting: state.fasting,
+        medications: state.medications ?? [],
+        challenges: state.challenges,
+        completedMindsetDates: state.completedMindsetDates,
+      },
+      todayKey
+    );
+  }, [state, todayKey]);
+
+  useEffect(() => {
+    if (!streakReconciliation || !streakReconciliation.hasChanges) return;
+    const nextStreak = streakReconciliation.nextStreak;
+    setState((prev) => {
+      if (!prev) return prev;
+      if (prev.streak && JSON.stringify(prev.streak) === JSON.stringify(nextStreak)) {
+        return prev;
+      }
+      const next = { ...prev, streak: nextStreak };
+      void saveVitalPulseState(next);
+      return next;
+    });
+  }, [streakReconciliation]);
+
   const pushScheduleSpec: PushScheduleSpec | null = useMemo(() => {
     if (!state) return null;
     return buildPushScheduleSpecFromState({
@@ -722,9 +760,15 @@ export default function VitalPulseApp() {
       challenges: state.challenges,
       medications: state.medications ?? [],
       goalEvaluations: goalReconciliation?.evaluationsById,
+      streak: streakReconciliation
+        ? {
+            currentStreak: streakReconciliation.snapshot.currentStreak,
+            completedToday: streakReconciliation.snapshot.isTodayProtected,
+          }
+        : undefined,
       todayKey,
     });
-  }, [state, goalReconciliation?.evaluationsById, todayKey]);
+  }, [state, goalReconciliation?.evaluationsById, streakReconciliation, todayKey]);
 
   const lastSyncedSpecJsonRef = useRef<string>("");
   useEffect(() => {
@@ -1204,6 +1248,29 @@ export default function VitalPulseApp() {
     workoutMinutes: todayBalance.workoutMinutes,
   });
 
+  const streakSnapshot =
+    streakReconciliation?.snapshot ??
+    reconcileStreakState(
+      state.streak ?? createDefaultStreakState(),
+      {
+        meals: state.meals,
+        waters: state.waters,
+        steps: state.steps,
+        workouts: state.workouts,
+        weights: state.weights,
+        measurements: state.measurements,
+        fasting: state.fasting,
+        medications: state.medications ?? [],
+        challenges: state.challenges,
+        completedMindsetDates: state.completedMindsetDates,
+      },
+      todayKey
+    ).snapshot;
+
+  const isStreakLitToday = streakSnapshot.status === "active_today";
+  const isStreakFrozenToday = streakSnapshot.status === "frozen_today";
+  const isStreakAtRisk = streakSnapshot.status === "at_risk";
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen max-w-[100vw] overflow-x-clip bg-[var(--vp-bg)] text-[var(--vp-text)] vp-main-pb lg:flex">
@@ -1248,6 +1315,62 @@ export default function VitalPulseApp() {
                 </button>
               </div>
             </div>
+
+            <button
+              type="button"
+              data-testid="streak-sidebar-pill"
+              onClick={() => {
+                triggerLightHaptic();
+                setStreakSheetOpen(true);
+              }}
+              aria-label={`Ma série quotidienne : ${streakSnapshot.currentStreak} jours`}
+              className={`w-full flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 text-left transition ${
+                isStreakFrozenToday
+                  ? "border-sky-400/45 bg-sky-500/15 text-sky-100 hover:bg-sky-500/20"
+                  : isStreakLitToday
+                    ? "border-orange-400/50 bg-gradient-to-r from-orange-500/20 to-amber-500/15 text-orange-100 hover:border-orange-300"
+                    : isStreakAtRisk
+                      ? "border-amber-400/55 bg-amber-500/15 text-amber-100 hover:border-amber-300"
+                      : "border-slate-500/25 bg-slate-500/10 text-slate-200 hover:border-orange-400/45"
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
+                    isStreakFrozenToday
+                      ? "border-sky-400/40 bg-sky-500/25 text-sky-300"
+                      : streakSnapshot.currentStreak > 0
+                        ? "border-orange-400/45 bg-orange-500/25 text-orange-300"
+                        : "border-slate-500/30 bg-slate-800/70 text-slate-400"
+                  }`}
+                >
+                  <Flame className="h-5 w-5 fill-current" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-black tracking-tight leading-tight flex items-center gap-1.5">
+                    <span>{streakSnapshot.currentStreak} j</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wide opacity-85">
+                      Série
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-medium truncate opacity-85">
+                    {isStreakLitToday
+                      ? "Flamme allumée 🔥"
+                      : isStreakFrozenToday
+                        ? "Gel actif ❄️"
+                        : isStreakAtRisk
+                          ? "À valider avant minuit"
+                          : streakSnapshot.status === "broken_repairable"
+                            ? "Réparation dispo"
+                            : "1 action = +1 j"}
+                  </div>
+                </div>
+              </div>
+              <div className="shrink-0 text-right text-[10px] font-bold leading-tight">
+                <div className="text-sky-300">❄️ {streakSnapshot.freezeInventory}</div>
+                <div className="text-cyan-300">💎 {streakSnapshot.gems}</div>
+              </div>
+            </button>
 
             <nav className="space-y-1">
               {DESKTOP_PRIMARY_TABS.map((t) => {
@@ -1446,18 +1569,52 @@ export default function VitalPulseApp() {
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
+                data-testid="streak-header-pill"
+                onClick={() => {
+                  triggerLightHaptic();
+                  setStreakSheetOpen(true);
+                }}
+                aria-label={`Ma série quotidienne : ${streakSnapshot.currentStreak} jours`}
+                title={`Série : ${streakSnapshot.currentStreak} j · ${streakSnapshot.freezeInventory} Gel(s)`}
+                className={`inline-flex h-8 items-center gap-1 rounded-xl border px-2 text-xs font-black tracking-tight transition ${
+                  isStreakFrozenToday
+                    ? "border-sky-400/55 bg-sky-500/20 text-sky-200"
+                    : isStreakLitToday
+                      ? "border-orange-400/60 bg-orange-500/20 text-orange-200 shadow-sm shadow-orange-500/20"
+                      : isStreakAtRisk
+                        ? "border-amber-400/60 bg-amber-500/20 text-amber-200"
+                        : "border-slate-500/30 bg-slate-500/15 text-slate-300"
+                }`}
+              >
+                <Flame
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    isStreakFrozenToday
+                      ? "text-sky-300"
+                      : streakSnapshot.currentStreak > 0
+                        ? "text-orange-400 fill-current"
+                        : "text-slate-400"
+                  }`}
+                />
+                <span className="tabular-nums">{streakSnapshot.currentStreak}</span>
+                {isStreakAtRisk && (
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-300 animate-pulse" />
+                )}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => {
                   triggerLightHaptic();
                   navigateToTab("fw_ai");
                 }}
                 aria-label="Ouvrir Coach IA 3D"
-                className={`inline-flex h-10 items-center gap-1.5 rounded-2xl border-2 px-3 text-xs font-extrabold tracking-tight transition shadow-sm ${
+                className={`inline-flex h-8 items-center gap-1 rounded-xl border-2 px-2.5 text-[11px] font-extrabold tracking-tight transition shadow-sm ${
                   activeTab === "fw_ai"
                     ? "border-emerald-300 bg-emerald-500 text-slate-950 shadow-emerald-500/30"
                     : "border-emerald-500/60 bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 text-[var(--vp-text)] hover:border-emerald-400"
                 }`}
               >
-                <Sparkles className="h-4 w-4 shrink-0" />
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
                 <span className="whitespace-nowrap">Coach IA</span>
                 <span
                   className={`h-2 w-2 shrink-0 rounded-full ${
@@ -1524,7 +1681,7 @@ export default function VitalPulseApp() {
                 }}
                 aria-label="Couleur et apparence du thème"
                 title="Couleur et thème"
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-500/25 bg-slate-500/10 text-emerald-300"
+                className="hidden min-[420px]:flex h-8 w-8 items-center justify-center rounded-xl border border-slate-500/25 bg-slate-500/10 text-emerald-300"
               >
                 <Palette className="h-4 w-4" />
               </button>
@@ -2326,6 +2483,8 @@ export default function VitalPulseApp() {
           onOpenGlossary={() => openGlossaryCatalog()}
           onOpenTheme={() => setThemeColorOpen(true)}
           onOpenVoiceAutofill={() => setVoiceAutofillOpen(true)}
+          onOpenStreak={() => setStreakSheetOpen(true)}
+          streakDays={streakSnapshot.currentStreak}
           waterTodayMl={todayBalance.waterMl}
         />
 
@@ -2525,6 +2684,22 @@ export default function VitalPulseApp() {
             setSubscriptionReasonFr(reason ?? null);
             setSubscriptionOpen(true);
           }}
+        />
+
+        <StreakSheet
+          open={streakSheetOpen}
+          onClose={() => setStreakSheetOpen(false)}
+          profile={state.profile}
+          todayKey={todayKey}
+          streak={state.streak ?? createDefaultStreakState()}
+          snapshot={streakSnapshot}
+          onUpdateStreak={(nextStreak) =>
+            commitState((prev) => ({
+              ...prev,
+              streak: nextStreak,
+            }))
+          }
+          onNotify={notifySavedAndScrollHome}
         />
 
         <GlossaryPortalHost />

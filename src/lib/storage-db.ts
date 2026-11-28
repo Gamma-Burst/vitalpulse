@@ -15,6 +15,7 @@ import {
   PrimaryGoal,
   SpecialMode,
   SportDisciplineId,
+  StreakState,
   SubscriptionState,
   UserProfile,
   WaterLog,
@@ -26,6 +27,7 @@ import { buildDemoSeedState, DEMO_BODY_PHOTOS } from "@/data/demo-seed";
 import { sanitizeMedicationList } from "@/lib/medication-reminders-engine";
 import { SPORT_DISCIPLINES_CATALOG } from "@/data/exercises-compendium";
 import { createDefaultSubscriptionState, normalizeSubscriptionForToday } from "@/lib/billing-bridge";
+import { createDefaultStreakState, sanitizeStreakState } from "@/lib/streak-engine";
 import { getProtocolSpec } from "@/lib/fasting-engine";
 import {
   computeAgeFromBirthDate,
@@ -224,6 +226,7 @@ export interface VitalPulseState {
   fwAiMessages: FwAiMessage[];
   subscription: SubscriptionState;
   medications?: MedicationReminder[];
+  streak?: StreakState;
   pushEndpoint?: string;
 }
 
@@ -490,6 +493,7 @@ export function migrateVitalPulseState(raw: Partial<VitalPulseState>): VitalPuls
       ? normalizeSubscriptionForToday(raw.subscription, todayKey)
       : createDefaultSubscriptionState(todayKey),
     medications: sanitizeMedicationList(raw.medications),
+    streak: sanitizeStreakState(raw.streak),
     pushEndpoint: raw.pushEndpoint,
   };
 }
@@ -729,6 +733,7 @@ export function buildFreshUserState(
       },
     ],
     medications: [],
+    streak: createDefaultStreakState(),
     difficultDayDates: [],
   };
 }

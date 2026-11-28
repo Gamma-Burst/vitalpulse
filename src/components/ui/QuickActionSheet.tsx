@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Clock,
   Droplets,
+  Flame,
   Footprints,
   HelpCircle,
   Mic,
@@ -40,6 +41,8 @@ export interface QuickActionSheetProps {
   onOpenGlossary?: () => void;
   onOpenTheme?: () => void;
   onOpenVoiceAutofill?: () => void;
+  onOpenStreak?: () => void;
+  streakDays?: number;
   waterTodayMl: number;
 }
 
@@ -61,6 +64,8 @@ export function QuickActionSheet({
   onOpenGlossary,
   onOpenTheme,
   onOpenVoiceAutofill,
+  onOpenStreak,
+  streakDays,
   waterTodayMl,
 }: QuickActionSheetProps) {
   const [showMoreTools, setShowMoreTools] = useState(false);
@@ -211,6 +216,22 @@ export function QuickActionSheet({
             run: () => {
               onClose();
               onOpenVoiceAutofill();
+            },
+          },
+        ]
+      : []),
+    ...(onOpenStreak
+      ? [
+          {
+            id: "streak",
+            title:
+              typeof streakDays === "number" && streakDays > 0
+                ? `Série (${streakDays} j 🔥)`
+                : "Série & Partage",
+            icon: Flame,
+            run: () => {
+              onClose();
+              onOpenStreak();
             },
           },
         ]

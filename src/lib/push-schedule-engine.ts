@@ -216,6 +216,7 @@ export function buildPushScheduleSpecFromState(input: {
   challenges: CustomChallenge[];
   medications?: MedicationReminder[];
   goalEvaluations?: Record<string, { reachedToday: boolean }>;
+  streak?: { currentStreak: number; completedToday: boolean };
   todayKey: string;
   nowMs?: number;
 }): PushScheduleSpec {
@@ -225,6 +226,7 @@ export function buildPushScheduleSpecFromState(input: {
     challenges,
     medications = [],
     goalEvaluations,
+    streak,
     todayKey,
     nowMs = Date.now(),
   } = input;
@@ -301,7 +303,22 @@ export function buildPushScheduleSpecFromState(input: {
       completedToday: isMedicationTakenOnDate(med, todayKey),
     }));
 
+  const streakReminder: PushScheduledReminderSpec[] =
+    streak && streak.currentStreak >= 1 && !streak.completedToday
+      ? [
+          {
+            id: "streak-daily-guard",
+            title: `Flamme quotidienne (${streak.currentStreak} j) — 1 action avant minuit`,
+            targetValue: 1,
+            unit: "action",
+            reminderTime: "20:30",
+            completedToday: false,
+          },
+        ]
+      : [];
+
   const reminders: PushScheduledReminderSpec[] = [
+    ...streakReminder,
     ...challengeReminders,
     ...medicationReminders,
   ].slice(0, 40);
