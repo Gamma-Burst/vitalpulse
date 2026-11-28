@@ -82,6 +82,7 @@ import { computeBmrDeficitBreakdown } from "@/lib/metabolic-engine";
 import { analyzeMealDeterministically } from "@/data/ciqual-reference";
 import { getTodayMindsetLesson } from "@/data/mindset-lessons";
 import { triggerLightHaptic } from "@/lib/native-bridge";
+import { computeDailyGoalHealthStatus } from "@/lib/fw-ai-engine";
 import {
   formatLastSyncRelativeFr,
   isHealthConnectWearableLinked,
@@ -730,6 +731,18 @@ export function DashboardView({
     setSheet(next);
   }
 
+  const dailyGoalHealth = computeDailyGoalHealthStatus({
+    intakeKcal: todayBalance.intakeKcal,
+    targetIntakeKcal: todayBalance.targetIntakeKcal,
+    proteinG: todayBalance.macros.proteinG,
+    targetProteinG: anthro.targets.proteinG,
+    waterMl: todayBalance.waterMl,
+    targetWaterMl: anthro.targets.waterMl,
+    rawSteps: todayBalance.rawSteps,
+    dailyStepGoal: profile.dailyStepGoal,
+    workoutMinutes: todayBalance.workoutMinutes,
+  });
+
   return (
     <div className="space-y-4">
       {/* Bannière Mode Démo discrète */}
@@ -790,26 +803,40 @@ export function DashboardView({
 
       {/* Bandeau supérieur minimal + pastilles cliquables Mode & Jeûne du jour */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <p className="truncate text-xs font-medium text-slate-400">
-            Bonjour <strong className="text-white">{profile.name}</strong>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="truncate text-sm font-medium text-slate-400">
+            Bonjour <strong className="text-[var(--vp-text)]">{profile.name}</strong>
           </p>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex flex-wrap shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => onNavigateTab("fw_ai")}
-              className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/25"
+              aria-label="Ouvrir Coach FW AI"
+              title={dailyGoalHealth.reasonFr}
+              className="inline-flex min-h-[44px] items-center gap-2.5 rounded-2xl border-2 border-emerald-400/65 bg-gradient-to-r from-emerald-500/25 via-emerald-500/15 to-cyan-500/20 px-4 py-2 text-sm font-extrabold tracking-tight text-[var(--vp-text)] shadow-md shadow-emerald-500/15 transition hover:border-emerald-300 hover:from-emerald-500/35 active:scale-[0.98]"
             >
-              <Sparkles className="h-3 w-3 text-emerald-300" />
-              FW AI
+              <img
+                src="/brand/fw-logo-new.png"
+                alt=""
+                className="h-6 w-auto shrink-0 object-contain drop-shadow-[0_1px_5px_rgba(16,185,129,0.35)]"
+              />
+              <Sparkles className="h-4 w-4 shrink-0 text-emerald-300" />
+              <span className="whitespace-nowrap">Coach FW AI</span>
+              <span
+                className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                  dailyGoalHealth.status === "on_track"
+                    ? "bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.9)]"
+                    : "bg-rose-500 animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.9)]"
+                }`}
+              />
             </button>
             <button
               type="button"
               onClick={() => openSheet("widgets_config")}
-              className="inline-flex items-center gap-1 rounded-full border border-slate-500/25 bg-slate-500/10 px-2.5 py-1 text-[11px] font-bold text-slate-200 hover:border-emerald-400/40"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-500/25 bg-slate-500/10 px-3 py-1.5 text-xs font-bold text-slate-200 hover:border-emerald-400/40"
             >
-              <SlidersHorizontal className="h-3 w-3 text-emerald-400" />
+              <SlidersHorizontal className="h-3.5 w-3.5 text-emerald-400" />
               Widgets ({visibleWidgets.length})
             </button>
           </div>

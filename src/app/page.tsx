@@ -1013,7 +1013,7 @@ export default function VitalPulseApp() {
         <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 border-r border-slate-500/15 bg-[var(--vp-surface)] p-4 justify-between sticky top-0 h-screen">
           <div className="space-y-5">
             <div className="flex items-center justify-between gap-2 px-1">
-              <FolloWeightLogo size={38} subtitle="Web & Android" />
+              <FolloWeightLogo size={42} subtitle="Web & Android" />
               <div className="flex items-center gap-1">
                 <button
                   type="button"
