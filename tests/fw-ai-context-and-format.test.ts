@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildPersonalizedFwAiBriefing,
+  parseSimpleMarkdownBlocks,
+  type FwAiContextPayload,
+} from "@/lib/fw-ai-engine";
+
+const SAMPLE_CTX: FwAiContextPayload = {
+  profile: {
+    name: "Camille",
+    age: 31,
+    sex: "female",
+    weightKg: 63.5,
+    targetWeightKg: 59,
+    primaryGoal: "recomposition",
+    specialMode: "standard",
+  },
+  anthro: {
+    bmi: 22.1,
+    targetIntakeKcal: 1850,
+    clinicalFloorKcal: 1400,
+    estimatedMaintenanceKcal: 2150,
+    perMealProteinBolusG: 30,
+    targets: {
+      proteinG: 120,
+      carbsG: 185,
+      fatG: 65,
+      fiberG: 28,
+      waterMl: 2200,
+      sodiumMaxMg: 2300,
+    },
+  },
+  todayBalance: {
+    intakeKcal: 1120,
+    targetIntakeKcal: 1980,
+    sportRefuelKcal: 130,
+    remainingToTargetKcal: 860,
+    activeCaloriesKcal: 310,
+    workoutMinutes: 35,
+    rawSteps: 8240,
+    waterMl: 1400,
+    macros: {
+      proteinG: 72,
+      carbsG: 110,
+      fatG: 34,
+      fiberG: 18,
+      sodiumMg: 1100,
+    },
+  },
+  todayMeals: [
+    {
+      title: "Bol skyr & flocons d'avoine",
+      mealType: "breakfast",
+      kcal: 420,
+      proteinG: 32,
+      novaGroup: 1,
+    },
+  ],
+  wearable: {
+    deviceName: "Huawei Watch GT",
+    heartRateBpm: 68,
+  },
+};
+
+describe("FW AI briefing personnalisé & parseur markdown sûr", () => {
+  it("intègre le prénom, les métriques du jour, le repas saisi et la montre dans le briefing", () => {
+    const briefing = buildPersonalizedFwAiBriefing(SAMPLE_CTX);
+    expect(briefing.greetingFr).toContain("Camille");
+    expect(briefing.greetingFr).toContain("1120 kcal");
+    expect(briefing.greetingFr).toContain("72/120 g");
+    expect(briefing.greetingFr).toContain("Bol skyr & flocons d'avoine");
+    expect(briefing.greetingFr).toContain("68 bpm");
+    expect(briefing.statusPills.some((p) => p.label.includes("68 bpm"))).toBe(true);
+    expect(briefing.suggestedPrompts.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("parse proprement les paragraphes, listes à puces et segments en gras", () => {
+    const blocks = parseSimpleMarkdownBlocks(
+      "Voici votre plan :\n- **Dîner** : 150 g de saumon\n- Hydratation : 500 mL d'eau"
+    );
+    expect(blocks).toHaveLength(3);
+    expect(blocks[0].type).toBe("paragraph");
+    expect(blocks[1].type).toBe("bullet");
+    expect(blocks[1].segments[0]).toEqual({ type: "bold", text: "Dîner" });
+  });
+});

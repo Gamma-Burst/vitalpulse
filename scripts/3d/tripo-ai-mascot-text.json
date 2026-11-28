@@ -1,0 +1,15 @@
+{
+  "operation": "text",
+  "params": {
+    "model": "v3.1-20260211",
+    "prompt": "One adorable sleek futuristic AI health and fitness companion mascot robot character, stylized Pixar-quality rounded satin white ceramic and vibrant emerald-green athletic body, friendly glowing cyan smiling eyes on a curved dark glass face visor, sporty emerald mini headband accents, subtle glowing green heartbeat pulse emblem on the chest, compact rounded floating athletic arms and stubby hover silhouette, symmetrical front-facing pose, clean readable silhouette, no text, no floating detached debris.",
+    "negative_prompt": "scary, creepy, weapons, sharp spikes, text, watermark, cluttered base, pedestal, noisy background, extra limbs, distorted face",
+    "texture": true,
+    "pbr": false,
+    "texture_quality": "standard",
+    "geometry_quality": "standard",
+    "face_limit": 24000,
+    "model_seed": 202628,
+    "texture_seed": 281128
+  }
+}

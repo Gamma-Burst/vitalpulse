@@ -65,6 +65,44 @@ export interface FwAiContextPayload {
     renalProteinGuardTriggered?: boolean;
     criticalFlags?: string[];
   };
+  todayMeals?: Array<{
+    title: string;
+    mealType: string;
+    kcal: number;
+    proteinG: number;
+    novaGroup: number;
+  }>;
+  todayWorkouts?: Array<{
+    title: string;
+    minutes: number;
+    kcal: number;
+    rpe?: number;
+  }>;
+  weeklySummary?: {
+    avgKcal7d: number;
+    avgProtein7d: number;
+    avgSteps7d: number;
+    workoutsCount7d: number;
+    workoutMinutes7d: number;
+    avgWaterMl7d: number;
+  };
+  wearable?: {
+    ecosystem?: string;
+    deviceName?: string;
+    heartRateBpm?: number;
+    syncedDistanceKm?: number;
+    healthConnectLinked?: boolean;
+  };
+  bodyMetrics?: {
+    waistCm?: number;
+    bodyFatPct?: number;
+    bmiCategoryFr?: string;
+    bmrKcal?: number;
+  };
+  activeChallenges?: Array<{
+    title: string;
+    progressPct?: number;
+  }>;
 }
 
 export interface FwAiReplyResult {
@@ -367,4 +405,154 @@ export function extractOpenAiResponsesWebData(output: unknown): {
   }
 
   return { rawJsonText, webSearchUsed, sources };
+}
+
+export interface PersonalizedFwAiBriefing {
+  greetingFr: string;
+  statusPills: Array<{ label: string; prompt: string }>;
+  suggestedPrompts: string[];
+}
+
+/**
+ * Construit un briefing d'accueil vivant et déjà contextualisé sur les vraies
+ * métriques du jour, la montre connectée et la semaine de l'utilisateur.
+ */
+export function buildPersonalizedFwAiBriefing(
+  ctx: FwAiContextPayload
+): PersonalizedFwAiBriefing {
+  const firstName = ctx.profile.name?.trim() || "vous";
+  const targetKcal =
+    ctx.todayBalance.targetIntakeKcal ?? ctx.anthro.targetIntakeKcal ?? 2000;
+  const intakeKcal = Math.round(ctx.todayBalance.intakeKcal ?? 0);
+  const remainingKcal = Math.round(
+    ctx.todayBalance.remainingToTargetKcal ?? Math.max(0, targetKcal - intakeKcal)
+  );
+  const targetProt = Math.round(ctx.anthro.targets.proteinG ?? 120);
+  const protToday = Math.round(ctx.todayBalance.macros.proteinG ?? 0);
+  const remainingProt = Math.max(0, targetProt - protToday);
+  const workoutMins = Math.round(ctx.todayBalance.workoutMinutes ?? 0);
+  const steps = Math.round(ctx.todayBalance.rawSteps ?? 0);
+  const waterMl = Math.round(ctx.todayBalance.waterMl ?? 0);
+  const waterTarget = Math.round(ctx.anthro.targets.waterMl ?? 2200);
+  const hrBpm = ctx.wearable?.heartRateBpm;
+  const mealsLogged = ctx.todayMeals?.length ?? 0;
+
+  const statusPills: Array<{ label: string; prompt: string }> = [
+    {
+      label: `${intakeKcal} / ${targetKcal} kcal`,
+      prompt: `Analyse mes calories du jour (${intakeKcal}/${targetKcal} kcal) et dis-moi comment boucler ma journée simplement.`,
+    },
+    {
+      label: `${protToday} / ${targetProt} g prot.`,
+      prompt: `Il me reste ${remainingProt} g de protéines à atteindre aujourd'hui (${protToday}/${targetProt} g). Que me conseilles-tu ?`,
+    },
+    {
+      label: workoutMins > 0 ? `${workoutMins} min sport` : `${steps.toLocaleString("fr-FR")} pas`,
+      prompt:
+        workoutMins > 0
+          ? `Fais un point récupération et nutrition après mes ${workoutMins} min de sport et ${steps} pas aujourd'hui.`
+          : `J'ai ${steps} pas et 0 min de séance aujourd'hui : propose-moi un objectif simple ou une micro-séance adaptée à mon profil.`,
+    },
+  ];
+
+  if (hrBpm && hrBpm > 0) {
+    statusPills.push({
+      label: `${hrBpm} bpm montre`,
+      prompt: `Ma montre indique ${hrBpm} bpm et ${steps} pas : que me recommandes-tu pour ma séance et ma récupération ?`,
+    });
+  } else {
+    statusPills.push({
+      label: `${(waterMl / 1000).toFixed(1)} / ${(waterTarget / 1000).toFixed(1)} L eau`,
+      prompt: `Analyse mon hydratation du jour (${waterMl}/${waterTarget} mL) et mes pas (${steps}).`,
+    });
+  }
+
+  const greetingParts: string[] = [
+    `Bonjour ${firstName} ! Je suis déjà calé sur votre journée : **${intakeKcal} kcal** consommées (il reste **${Math.max(0, remainingKcal)} kcal**), **${protToday}/${targetProt} g** de protéines`,
+  ];
+  if (mealsLogged > 0 && ctx.todayMeals?.[0]) {
+    greetingParts.push(
+      `avec ${mealsLogged} repas saisi${mealsLogged > 1 ? "s" : ""} (dont *${ctx.todayMeals[0].title}*)`
+    );
+  }
+  const activityBits: string[] = [];
+  if (workoutMins > 0) activityBits.push(`${workoutMins} min de sport`);
+  if (steps > 0) activityBits.push(`${steps.toLocaleString("fr-FR")} pas`);
+  if (hrBpm) activityBits.push(`${hrBpm} bpm sur votre montre`);
+  const activityClause =
+    activityBits.length > 0
+      ? ` Côté mouvement : ${activityBits.join(", ")}.`
+      : ` Aucune séance enregistrée aujourd'hui — on peut en calibrer une en 2 minutes si vous voulez !`;
+
+  const greetingFr = `${greetingParts.join(", ")}.${activityClause} Posez-moi n'importe quelle question santé, nutrition ou sport.`;
+
+  const suggestedPrompts: string[] = [];
+  if (mealsLogged > 0) {
+    suggestedPrompts.push("Fais le bilan de mes repas d'aujourd'hui et du dîner idéal");
+  } else {
+    suggestedPrompts.push("Que manger au prochain repas selon mes objectifs du jour ?");
+  }
+  if (workoutMins === 0) {
+    suggestedPrompts.push("Quelle séance courte me conseilles-tu aujourd'hui ?");
+  } else {
+    suggestedPrompts.push("Comment optimiser ma récupération et mes protéines après ma séance ?");
+  }
+  if (remainingProt >= 35) {
+    suggestedPrompts.push(`Comment combler facilement mes ${remainingProt} g de protéines restants ?`);
+  } else {
+    suggestedPrompts.push("Analyse ma tendance poids et ma semaine sur 7 jours");
+  }
+  if (ctx.latestBloodPanel?.overallScore !== undefined) {
+    suggestedPrompts.push("Relie mon dernier bilan sanguin à mon alimentation actuelle");
+  } else {
+    suggestedPrompts.push("Étude récente ou valeur nutritionnelle d'un aliment (Web)");
+  }
+
+  return {
+    greetingFr,
+    statusPills,
+    suggestedPrompts: suggestedPrompts.slice(0, 4),
+  };
+}
+
+export type SafeMarkdownSegment =
+  | { type: "text"; text: string }
+  | { type: "bold"; text: string };
+
+export type SafeMarkdownBlock =
+  | { type: "paragraph"; segments: SafeMarkdownSegment[] }
+  | { type: "bullet"; segments: SafeMarkdownSegment[] };
+
+function parseInlineBold(line: string): SafeMarkdownSegment[] {
+  const out: SafeMarkdownSegment[] = [];
+  const parts = line.split(/(\*\*[^*]+\*\*)/g);
+  for (const part of parts) {
+    if (!part) continue;
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      out.push({ type: "bold", text: part.slice(2, -2) });
+    } else {
+      out.push({ type: "text", text: part });
+    }
+  }
+  return out;
+}
+
+/**
+ * Découpe une réponse texte avec gras (**...**) et puces (- / • / *) sans HTML brut.
+ */
+export function parseSimpleMarkdownBlocks(text: string): SafeMarkdownBlock[] {
+  const lines = String(text || "").split(/\r?\n/);
+  const blocks: SafeMarkdownBlock[] = [];
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const bulletMatch = trimmed.match(/^(?:[-•*]|\d+\.)\s+(.+)$/);
+    if (bulletMatch?.[1]) {
+      blocks.push({ type: "bullet", segments: parseInlineBold(bulletMatch[1]) });
+    } else {
+      blocks.push({ type: "paragraph", segments: parseInlineBold(trimmed) });
+    }
+  }
+  return blocks;
 }

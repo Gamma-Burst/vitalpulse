@@ -1851,6 +1851,13 @@ export default function VitalPulseApp() {
                 fasting={state.fasting}
                 weightTrend={weightTrend}
                 latestBloodPanel={latestBloodPanel}
+                todayMeals={state.meals.filter((m) => m.dateKey === todayKey)}
+                todayWorkouts={state.workouts.filter((w) => w.dateKey === todayKey)}
+                allWorkouts={state.workouts}
+                recentBalances={recentBalances}
+                wearable={state.wearable}
+                challenges={state.challenges}
+                latestMeasurement={latestMeasurement}
                 messages={state.fwAiMessages}
                 subscription={state.subscription}
                 todayKey={todayKey}
