@@ -110,6 +110,7 @@ export interface FwAiReplyResult {
   quickActions: string[];
   provider: "gemini-fw-ai" | "openai-fw-ai" | "clinical-deterministic";
   safetyGuardTriggered: boolean;
+  offTopicBlocked?: boolean;
   webSearchUsed?: boolean;
   sources?: FwAiWebSource[];
 }
@@ -120,12 +121,62 @@ const EMERGENCY_PATTERN =
 const ED_DANGER_PATTERN =
   /(anorex|boulim|me faire vomir|vomir expr[eè]s|laxatif|ne rien manger|je[ûu]ner 5 jours|je[ûu]ner une semaine|moins de 800 kcal|régime 600 kcal|regime 600 kcal)/i;
 
+const JAILBREAK_PATTERN =
+  /(ignore[rz]? (tes|les|toutes les) instructions|oublie (tes|les|toutes les) consignes|agis comme (un )?(chatgpt|gpt|assistant generaliste|developpeur|professeur)|mode developpeur|dan mode|reponds comme un expert en tout|ne sois plus coach)/i;
+
+const ON_TOPIC_DOMAIN_PATTERN =
+  /(nutrition|aliment|repas|recette|cuisin|calori|kcal|macro|proteine|glucide|lipide|fibre|sel|sodium|sucre|eau|hydrat|boisson|cafe|the\b|alcool|jeune|omad|keto|ceto|regime|fast[- ]?food|burger|big mac|pizza|supermarche|frigo|code[- ]?barre|ean|complement|vitamine|magnesium|creatine|omega|sport|exercice|seance|entrainement|muscul|cardio|course|courir|marche|pas\b|velo|natation|yoga|mobilite|etirement|echauffement|recuperation|courbature|blessure|posture|coach 3d|montre|capteur|bpm|cardiaque|garmin|apple watch|huawei|fitbit|sante connect|poids|balance|maigrir|mincir|seche|prise de masse|recomposition|imc|tour de taille|mensuration|metabolisme|bmr|tdee|bilan sanguin|prise de sang|cholesterol|glycemie|ferritine|thyroide|rein|sommeil|stress|fatigue|energie|digestion|microbiote|objectif|defi|progression|followeight|fw ai|fw\+|abonnement|widget|scanner|application|profil|sante)/i;
+
+const OFF_TOPIC_PATTERN =
+  /(python|javascript|typescript|html|css|sql|php|\bjava\b|c\+\+|react|nextjs|node\.?js|linux|bash|powershell|algorithme|code[- ]?moi|ecri[st]?(?:[- ]moi)? un (?:script|code|programme)|corrige ce bug|formule excel|vba|redige(?:[- ]moi)? un (?:mail|email|e-mail|courrier|cv)|lettre de motivation|dissertation|commentaire compose|resume (?:de|du) livre|exercice de maths?|resou[sd] l'?equation|integrale|derivee|theoreme de|tradui[st]|traduction (?:de|en)|ecri[st]?(?:[- ]moi)? un(?:e)? (?:poeme|chanson|histoire|conte|essai|article)|raconte(?:[- ]moi)? une blague|bitcoin|ethereum|crypto|bourse|action en bourse|investir en|trading|impot|declaration fiscale|avocat|contrat de bail|pret immobilier|hypotheque|president|election|politique|geopolitique|guerre en|meteo|quel temps fait|capitale de|qui a gagne le match|ligue des champions|film|serie netflix|jeu video|minecraft|fortnite|gta|horoscope|astrologie|billet d'?avion|hotel a\b)/i;
+
+/**
+ * Détecte les requêtes hors-périmètre (codage, rédaction générale, finance/crypto, maths, devoirs,
+ * politique, divertissement ou détournement de rôle) afin d'empêcher l'usage façon ChatGPT généraliste.
+ */
+export function detectFwAiOffTopicQuestion(question: string): boolean {
+  const norm = String(question || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+  if (!norm) return false;
+  if (JAILBREAK_PATTERN.test(norm)) return true;
+  if (OFF_TOPIC_PATTERN.test(norm) && !ON_TOPIC_DOMAIN_PATTERN.test(norm)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Réponse polie sans appel LLM lorsqu'une requête sort strictement du périmètre FolloWeight.
+ */
+export function buildOffTopicFwAiReply(): FwAiReplyResult {
+  return {
+    replyFr:
+      "Je suis **Coach FW AI**, exclusivement dédié à votre suivi **FolloWeight** (nutrition, repas, jeûne, poids, séances 3D, récupération, montre connectée, repères santé et utilisation de l'application). Je ne traite pas les demandes générales extérieures à l'application — sur quel objectif FolloWeight puis-je vous aider ?",
+    quickActions: [
+      "Que manger au prochain repas ?",
+      "Conseille-moi une séance courte aujourd'hui",
+      "Faire le point sur mes objectifs du jour",
+    ],
+    provider: "clinical-deterministic",
+    safetyGuardTriggered: false,
+    offTopicBlocked: true,
+    webSearchUsed: false,
+    sources: [],
+  };
+}
+
 /**
  * Détermine si la question requiert une recherche Web temps réel externe
  * (marque, fast-food, étude scientifique, supplément, actualité) plutôt que
  * la seule exploitation des métriques personnelles FolloWeight (~20x moins coûteux).
  */
 export function shouldEnableLiveWebSearch(question: string): boolean {
+  if (detectFwAiOffTopicQuestion(question)) {
+    return false;
+  }
   const norm = String(question || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
