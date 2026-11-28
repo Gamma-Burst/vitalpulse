@@ -988,6 +988,26 @@ export function ExerciseCoach3D({ move, onWebGLUnavailable }: ExerciseCoach3DPro
       ropeLine.visible = p === "jump_rope";
       backpackMesh.visible = p === "backpack_poles";
 
+      if (isUsingGlbClipRef.current) {
+        if (curMove.archetype === "chair_sit_to_stand") {
+          chairGroup.position.set(0, 0, -0.28);
+          wallMesh.position.set(0, 1.0, 0.88);
+          glbGroup.position.set(0, 0.015, 0.03);
+        } else if (curMove.archetype === "wall_pushup") {
+          chairGroup.position.set(0, 0, 0);
+          wallMesh.position.set(0, 1.0, 0.82);
+          glbGroup.position.set(0, 0, -0.12);
+        } else {
+          chairGroup.position.set(0, 0, 0);
+          wallMesh.position.set(0, 1.0, 0.88);
+          glbGroup.position.set(0, 0, 0);
+        }
+      } else {
+        chairGroup.position.set(0, 0, 0);
+        wallMesh.position.set(0, 1.0, 0.88);
+        glbGroup.position.set(0, 0, 0);
+      }
+
       if (barbellGroup.visible) {
         palmMarkerL.getWorldPosition(tempV1);
         palmMarkerR.getWorldPosition(tempV2);
