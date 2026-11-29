@@ -152,3 +152,67 @@ export function resolveHeroAuroraPalette(
     intensity: isLightTheme ? 0.14 : 0.3,
   };
 }
+
+export interface MultiViewRectLike {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+export interface MultiViewSlotRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  scissorY: number;
+  scissorH: number;
+  visible: boolean;
+}
+
+/**
+ * Convertit le rectangle viewport d'un slot DOM en coordonnées Three.js `setViewport` / `setScissor`
+ * strictement relatives au rectangle réel du canvas (insensible au zoom OS/DPR ou aux transforms parents).
+ */
+export function computeMultiViewSlotRect(
+  slotRect: MultiViewRectLike,
+  canvasRect: MultiViewRectLike,
+  minVisibleTop: number,
+  maxVisibleBottom: number
+): MultiViewSlotRect {
+  const cw = canvasRect.width;
+  const ch = canvasRect.height;
+
+  if (
+    slotRect.width <= 4 ||
+    slotRect.height <= 4 ||
+    cw <= 4 ||
+    ch <= 4 ||
+    slotRect.bottom <= minVisibleTop ||
+    slotRect.top >= maxVisibleBottom ||
+    slotRect.right <= canvasRect.left ||
+    slotRect.left >= canvasRect.right
+  ) {
+    return { x: 0, y: 0, w: 0, h: 0, scissorY: 0, scissorH: 0, visible: false };
+  }
+
+  const x = Math.round(slotRect.left - canvasRect.left);
+  const y = Math.round(canvasRect.bottom - slotRect.bottom);
+  const w = Math.max(1, Math.round(slotRect.width));
+  const h = Math.max(1, Math.round(slotRect.height));
+
+  const minCanvasY = Math.max(0, Math.round(canvasRect.bottom - maxVisibleBottom));
+  const maxCanvasY = Math.min(ch, Math.round(canvasRect.bottom - minVisibleTop));
+
+  const scissorY = Math.max(y, minCanvasY);
+  const scissorTop = Math.min(y + h, maxCanvasY);
+  const scissorH = Math.max(0, scissorTop - scissorY);
+
+  if (scissorH <= 2) {
+    return { x, y, w, h, scissorY, scissorH: 0, visible: false };
+  }
+
+  return { x, y, w, h, scissorY, scissorH, visible: true };
+}

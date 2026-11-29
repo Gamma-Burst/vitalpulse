@@ -9,9 +9,11 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
+  computeMultiViewSlotRect,
   HOME_TILE_3D_MANIFEST,
   type HomeTile3DKind,
 } from "@/lib/home-3d-manifest";
@@ -105,6 +107,11 @@ export function Home3DRegistryProvider({
   const [webglReady, setWebglReady] = useState(true);
   const webglReadyRef = useRef(webglReady);
   webglReadyRef.current = webglReady;
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const ensureSlotSceneLoaded = useCallback((slot: SlotState) => {
     if (!webglReadyRef.current || reducedMotionRef.current) return;
@@ -208,7 +215,7 @@ export function Home3DRegistryProvider({
   // Boucle unique Multi-View WebGL (setViewport + setScissor) sur 1 seul contexte GPU
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || reducedMotion) return;
+    if (!mounted || !canvas || reducedMotion) return;
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -223,7 +230,6 @@ export function Home3DRegistryProvider({
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setClearColor(0x000000, 0);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.24;
@@ -232,14 +238,22 @@ export function Home3DRegistryProvider({
 
     let lastW = 0;
     let lastH = 0;
+    let lastDpr = 0;
     const syncSize = () => {
-      const vw = Math.max(1, window.innerWidth);
-      const vh = Math.max(1, window.innerHeight);
-      if (vw !== lastW || vh !== lastH) {
-        lastW = vw;
-        lastH = vh;
-        renderer.setSize(vw, vh, false);
+      const cRect = canvas.getBoundingClientRect();
+      const cw = Math.max(1, Math.round(cRect.width || window.innerWidth));
+      const ch = Math.max(1, Math.round(cRect.height || window.innerHeight));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (cw !== lastW || ch !== lastH || dpr !== lastDpr) {
+        lastW = cw;
+        lastH = ch;
+        lastDpr = dpr;
+        renderer.setPixelRatio(dpr);
+        renderer.setSize(cw, ch, false);
       }
+      return cRect.width > 0 && cRect.height > 0
+        ? cRect
+        : { left: 0, top: 0, right: cw, bottom: ch, width: cw, height: ch };
     };
     syncSize();
     window.addEventListener("resize", syncSize, { passive: true });
@@ -259,12 +273,12 @@ export function Home3DRegistryProvider({
         return;
       }
 
-      syncSize();
-      const vw = lastW;
-      const vh = lastH;
+      const canvasRect = syncSize();
+      const vw = Math.max(1, Math.round(canvasRect.width || window.innerWidth));
+      const vh = Math.max(1, Math.round(canvasRect.height || window.innerHeight));
       const isMobile = vw < 1024;
-      const minVisibleTop = isMobile ? 56 : 0;
-      const maxVisibleBottom = isMobile ? vh - 76 : vh;
+      const minVisibleTop = isMobile ? canvasRect.top + 56 : canvasRect.top;
+      const maxVisibleBottom = isMobile ? canvasRect.bottom - 76 : canvasRect.bottom;
 
       renderer.setScissorTest(false);
       renderer.clear();
@@ -277,14 +291,13 @@ export function Home3DRegistryProvider({
         if (!entry || entry.pivot.children.length === 0) continue;
 
         const rect = slot.el.getBoundingClientRect();
-        if (
-          rect.width <= 4 ||
-          rect.height <= 4 ||
-          rect.bottom <= minVisibleTop ||
-          rect.top >= maxVisibleBottom ||
-          rect.right <= 0 ||
-          rect.left >= vw
-        ) {
+        const vp = computeMultiViewSlotRect(
+          rect,
+          canvasRect,
+          minVisibleTop,
+          maxVisibleBottom
+        );
+        if (!vp.visible) {
           continue;
         }
 
@@ -310,21 +323,11 @@ export function Home3DRegistryProvider({
           entry.rimLight.intensity = 2.4 + Math.min(1.8, slot.burstVel * 0.3);
         }
 
-        const x = Math.round(rect.left);
-        const y = Math.round(vh - rect.bottom);
-        const w = Math.round(rect.width);
-        const h = Math.round(rect.height);
-
-        const clippedTop = Math.max(y, vh - maxVisibleBottom);
-        const clippedBottom = Math.min(y + h, vh - minVisibleTop);
-        const scissorH = Math.max(0, clippedBottom - clippedTop);
-        if (scissorH <= 2) continue;
-
-        entry.camera.aspect = w / h;
+        entry.camera.aspect = vp.w / vp.h;
         entry.camera.updateProjectionMatrix();
 
-        renderer.setViewport(x, y, w, h);
-        renderer.setScissor(x, clippedTop, w, scissorH);
+        renderer.setViewport(vp.x, vp.y, vp.w, vp.h);
+        renderer.setScissor(vp.x, vp.scissorY, vp.w, vp.scissorH);
         renderer.render(entry.scene, entry.camera);
       }
     };
@@ -341,7 +344,7 @@ export function Home3DRegistryProvider({
       entriesMap.clear();
       renderer.dispose();
     };
-  }, [reducedMotion]);
+  }, [reducedMotion, mounted]);
 
   const ctxValue = useMemo<Home3DRegistryContextValue>(
     () => ({
@@ -352,18 +355,26 @@ export function Home3DRegistryProvider({
     [registerSlot, updateSlot, webglReady, reducedMotion]
   );
 
+  const overlayCanvas =
+    mounted && webglReady && !reducedMotion
+      ? createPortal(
+          <canvas
+            ref={canvasRef}
+            data-testid="home-bento-3d-canvas"
+            aria-hidden="true"
+            style={{ width: "100%", height: "100%", display: "block" }}
+            className={`pointer-events-none fixed inset-0 z-[15] block h-full w-full transition-opacity duration-150 ${
+              paused ? "opacity-0" : "opacity-100"
+            }`}
+          />,
+          document.body
+        )
+      : null;
+
   return (
     <Home3DRegistryContext.Provider value={ctxValue}>
       {children}
-      {webglReady && !reducedMotion && (
-        <canvas
-          ref={canvasRef}
-          aria-hidden="true"
-          className={`pointer-events-none fixed inset-0 z-[15] transition-opacity duration-150 ${
-            paused ? "opacity-0" : "opacity-100"
-          }`}
-        />
-      )}
+      {overlayCanvas}
     </Home3DRegistryContext.Provider>
   );
 }
@@ -417,6 +428,7 @@ export function Tile3DSlot({
   return (
     <div
       ref={slotRef}
+      data-slot-kind={kind}
       style={{ width: size, height: size }}
       className="relative flex shrink-0 items-center justify-center"
     >
