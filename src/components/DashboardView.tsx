@@ -846,12 +846,11 @@ export function DashboardView({
   });
 
   const hasFastingTile = standardTiles.includes("fasting");
-  const fastingRingRatio =
-    !isDayOffToday &&
-    fastingLive &&
-    (fastingLive.mode === "fasting" || fastingLive.mode === "eating_window")
+  const fastingRingRatio = isDayOffToday
+    ? null
+    : fastingLive && (fastingLive.mode === "fasting" || fastingLive.mode === "eating_window")
       ? fastingLive.progress
-      : null;
+      : 0;
   const waterRatio = clampRingProgress(todayBalance.waterMl, anthro.targets.waterMl);
   const stepsRatio = clampRingProgress(todayBalance.rawSteps, profile.dailyStepGoal);
   const weightRatio = computeWeightGoalProgress(
@@ -1018,7 +1017,7 @@ export function DashboardView({
               onClick={() => onNavigateTab("fw_ai")}
               aria-label="Ouvrir Coach FW AI"
               title={dailyGoalHealth.reasonFr}
-              className="inline-flex min-h-[44px] items-center gap-2.5 rounded-2xl border-2 border-emerald-400/65 bg-gradient-to-r from-emerald-500/25 via-emerald-500/15 to-cyan-500/20 px-4 py-2 text-sm font-extrabold tracking-tight text-[var(--vp-text)] shadow-md shadow-emerald-500/15 transition hover:border-emerald-300 hover:from-emerald-500/35 active:scale-[0.98]"
+              className="hidden min-h-[44px] items-center gap-2.5 rounded-2xl border-2 border-emerald-400/65 bg-gradient-to-r from-emerald-500/25 via-emerald-500/15 to-cyan-500/20 px-4 py-2 text-sm font-extrabold tracking-tight text-[var(--vp-text)] shadow-md shadow-emerald-500/15 transition hover:border-emerald-300 hover:from-emerald-500/35 active:scale-[0.98] lg:inline-flex"
             >
               <img
                 src="/brand/fw-logo-new.png"
@@ -1827,7 +1826,7 @@ export function DashboardView({
                         ? "Planifié"
                         : "Prêt"}
                 </p>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="mt-0.5 line-clamp-2 min-h-8 text-xs text-slate-400 lg:min-h-0">
                   {isDayOffToday
                     ? "Pause aujourd'hui, reprise demain"
                     : fastingLive?.mode === "fasting"
@@ -1906,7 +1905,7 @@ export function DashboardView({
                 <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
                   <AnimatedNumber value={todayBalance.waterMl} suffix=" mL" />
                 </p>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="mt-0.5 line-clamp-2 min-h-8 text-xs text-slate-400 lg:min-h-0">
                   {todayBalance.waterMl <= 0
                     ? "Ton 1er verre t'attend"
                     : waterRatio >= 1
@@ -1973,7 +1972,7 @@ export function DashboardView({
                 <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
                   <AnimatedNumber value={todayBalance.rawSteps} />
                 </p>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="mt-0.5 line-clamp-2 min-h-8 text-xs text-slate-400 lg:min-h-0">
                   {todayBalance.rawSteps <= 0
                     ? "Chaque pas compte"
                     : stepsRatio >= 1
@@ -2030,7 +2029,7 @@ export function DashboardView({
                 <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
                   {formatDecimalFr(profile.weightKg)} kg
                 </p>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="mt-0.5 line-clamp-2 min-h-8 text-xs text-slate-400 lg:min-h-0">
                   {Math.abs(profile.weightKg - profile.targetWeightKg) < 0.05
                     ? "Cible atteinte 🎉"
                     : `Encore ${formatDecimalFr(Math.abs(profile.weightKg - profile.targetWeightKg))} kg`}
@@ -2088,7 +2087,7 @@ export function DashboardView({
                 <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
                   {todayBalance.mealsCount} repas
                 </p>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="mt-0.5 line-clamp-2 min-h-8 text-xs text-slate-400 lg:min-h-0">
                   {todayBalance.mealsCount === 0
                     ? "Ton 1er repas t'attend"
                     : `${todayBalance.intakeKcal} / ${todayBalance.targetIntakeKcal} kcal`}
@@ -2147,7 +2146,7 @@ export function DashboardView({
                     ? `${formatDecimalFr(latestMeasurement.waistCm)} cm`
                     : `IMC ${anthro.bmi}`}
                 </p>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="mt-0.5 line-clamp-2 min-h-8 text-xs text-slate-400 lg:min-h-0">
                   {latestMeasurement?.dateKey
                     ? `Dernière mesure : ${latestMeasurement.dateKey}`
                     : "Ajoute tes mensurations"}
