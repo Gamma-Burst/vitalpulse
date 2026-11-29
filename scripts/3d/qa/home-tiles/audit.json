@@ -1,20 +1,20 @@
 [
   {
-    "tileId": "steps",
-    "trisBefore": 4698674,
+    "tileId": "fiber",
+    "trisBefore": 4980450,
     "trisAfter": 7000,
-    "glbBytes": 348080,
-    "outGlb": "d:\\node animaze\\node_app\\vitalpulse\\public\\models\\home\\tile-steps.glb",
-    "qaPng": "d:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\home-tiles\\tile-steps.png",
-    "qaBackPng": "d:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\home-tiles\\tile-steps-back.png"
+    "glbBytes": 337692,
+    "outGlb": "d:\\node animaze\\node_app\\vitalpulse\\public\\models\\home\\tile-fiber.glb",
+    "qaPng": "d:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\home-tiles\\tile-fiber.png",
+    "qaBackPng": "d:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\home-tiles\\tile-fiber-back.png"
   },
   {
-    "tileId": "body",
-    "trisBefore": 4781884,
+    "tileId": "bank",
+    "trisBefore": 4815188,
     "trisAfter": 7000,
-    "glbBytes": 335936,
-    "outGlb": "d:\\node animaze\\node_app\\vitalpulse\\public\\models\\home\\tile-body.glb",
-    "qaPng": "d:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\home-tiles\\tile-body.png",
-    "qaBackPng": "d:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\home-tiles\\tile-body-back.png"
+    "glbBytes": 313856,
+    "outGlb": "d:\\node animaze\\node_app\\vitalpulse\\public\\models\\home\\tile-bank.glb",
+    "qaPng": "d:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\home-tiles\\tile-bank.png",
+    "qaBackPng": "d:\\node animaze\\node_app\\vitalpulse\\scripts\\3d\\qa\\home-tiles\\tile-bank-back.png"
   }
 ]

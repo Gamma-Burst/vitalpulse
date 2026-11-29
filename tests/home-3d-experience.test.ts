@@ -11,7 +11,7 @@ import {
 describe("Home 3D Tripo GLBs, GSAP Tilt & WebGL Aurora Helpers", () => {
   it("contient les 6 modèles 3D GLB optimisés (< 600 Ko) dans public/models/home/", () => {
     const entries = Object.values(HOME_TILE_3D_MANIFEST);
-    expect(entries).toHaveLength(6);
+    expect(entries).toHaveLength(8);
 
     for (const spec of entries) {
       const cleanRelPath = spec.modelUrl.split("?")[0].replace(/^\//, "");

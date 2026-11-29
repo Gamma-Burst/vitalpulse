@@ -858,6 +858,7 @@ export function DashboardView({
     profile.weightKg,
     profile.targetWeightKg
   );
+  const fiberRatio = clampRingProgress(todayBalance.macros.fiberG, anthro.targets.fiberG);
   const mealsRatio =
     todayBalance.mealsCount === 0
       ? 0
@@ -2165,68 +2166,127 @@ export function DashboardView({
 
         {standardTiles.includes("micronutrients") && (
           <HomeMotionTile
-            as="button"
-            onClick={() => openSheet("micronutrients")}
+            as="div"
             spotlightColor="rgba(167, 139, 250, 0.18)"
             reducedMotion={Boolean(shouldReduceMotion)}
+            onHoverChange={(h) => setHoveredTileId(h ? "fiber" : null)}
             className={`${BENTO_TILE_BASE} hover:border-violet-400/45 ${
               oddTrailingTileId === "micronutrients" ? "col-span-2 lg:col-span-1" : ""
             }`}
           >
-            <div className="flex w-full items-start justify-between gap-2">
-              <LiveTileIcon
-                kind="micronutrients"
-                ratio={clampRingProgress(
-                  todayBalance.macros.fiberG,
-                  anthro.targets.fiberG
-                )}
-              />
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                  sodiumStatus === "exceeded"
-                    ? "bg-rose-500/20 text-rose-300"
+            <button
+              type="button"
+              onClick={() => openSheet("micronutrients")}
+              aria-label="Voir le détail fibres et micronutriments"
+              className="flex flex-1 flex-col items-start justify-between gap-3 text-left"
+            >
+              <div className="flex w-full items-start justify-between gap-2">
+                <TileProgressRing
+                  ratio={fiberRatio}
+                  color="#a78bfa"
+                  label="Fibres du jour"
+                  reducedMotion={Boolean(shouldReduceMotion)}
+                >
+                  <Tile3DSlot
+                    kind="fiber"
+                    size={50}
+                    ratio={fiberRatio}
+                    hovered={hoveredTileId === "fiber"}
+                    fallback={<LiveTileIcon kind="micronutrients" ratio={fiberRatio} />}
+                  />
+                </TileProgressRing>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                    sodiumStatus === "exceeded"
+                      ? "bg-rose-500/20 text-rose-300"
+                      : sodiumStatus === "near_limit"
+                        ? "bg-amber-500/20 text-amber-300"
+                        : "bg-emerald-500/15 text-emerald-300"
+                  }`}
+                >
+                  {sodiumStatus === "exceeded"
+                    ? "Sel élevé"
                     : sodiumStatus === "near_limit"
-                      ? "bg-amber-500/20 text-amber-300"
-                      : "bg-emerald-500/15 text-emerald-300"
-                }`}
-              >
-                {sodiumStatus === "exceeded"
-                  ? "Sel élevé"
-                  : sodiumStatus === "near_limit"
-                    ? "Sel proche"
-                    : "Sel OK"}
-              </span>
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-slate-300">Fibres &amp; micro</p>
-              <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
-                {Math.round(todayBalance.macros.fiberG)} / {anthro.targets.fiberG} g
-              </p>
-            </div>
+                      ? "Sel proche"
+                      : "Sel OK"}
+                </span>
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-300">Fibres &amp; micro</p>
+                <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
+                  {Math.round(todayBalance.macros.fiberG)} / {anthro.targets.fiberG} g
+                </p>
+                <p className="mt-0.5 line-clamp-2 min-h-8 text-xs text-slate-400 lg:min-h-0">
+                  {todayBalance.macros.fiberG <= 0
+                    ? "Légumes, fruits et céréales complètes"
+                    : fiberRatio >= 1
+                      ? "Objectif fibres atteint 🎉"
+                      : `Encore ${Math.max(0, Math.round(anthro.targets.fiberG - todayBalance.macros.fiberG))} g de fibres`}
+                </p>
+              </div>
+            </button>
+            <TileQuickButton
+              label="+ Repas"
+              tone="emerald"
+              reducedMotion={Boolean(shouldReduceMotion)}
+              onClick={() => openSheet("barcode_meals")}
+            />
           </HomeMotionTile>
         )}
 
         {standardTiles.includes("weekly_bank") && (
           <HomeMotionTile
-            as="button"
-            onClick={() => openSheet("weekly_bank")}
+            as="div"
             spotlightColor="rgba(52, 211, 153, 0.18)"
             reducedMotion={Boolean(shouldReduceMotion)}
+            onHoverChange={(h) => setHoveredTileId(h ? "bank" : null)}
             className={`${BENTO_TILE_BASE} hover:border-emerald-400/45 ${
               oddTrailingTileId === "weekly_bank" ? "col-span-2 lg:col-span-1" : ""
             }`}
           >
-            <div className="flex w-full items-start justify-between gap-2">
-              <LiveTileIcon kind="weekly_bank" />
-              <span className="text-[11px] font-bold text-slate-300">7 j</span>
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-slate-300">Marge 7 jours</p>
-              <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
-                {weeklyBank.pleasureMarginKcal >= 0 ? "+" : ""}
-                {weeklyBank.pleasureMarginKcal} kcal
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={() => openSheet("weekly_bank")}
+              aria-label="Voir la marge calorique des 7 derniers jours"
+              className="flex flex-1 flex-col items-start justify-between gap-3 text-left"
+            >
+              <div className="flex w-full items-start justify-between gap-2">
+                <TileProgressRing
+                  ratio={null}
+                  color="#34d399"
+                  label="Marge 7 jours"
+                  reducedMotion={Boolean(shouldReduceMotion)}
+                >
+                  <Tile3DSlot
+                    kind="bank"
+                    size={50}
+                    hovered={hoveredTileId === "bank"}
+                    fallback={<LiveTileIcon kind="weekly_bank" />}
+                  />
+                </TileProgressRing>
+                <span className="text-[11px] font-bold text-slate-300">7 j</span>
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-300">Marge 7 jours</p>
+                <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
+                  {weeklyBank.pleasureMarginKcal >= 0 ? "+" : ""}
+                  {weeklyBank.pleasureMarginKcal} kcal
+                </p>
+                <p className="mt-0.5 line-clamp-2 min-h-8 text-xs text-slate-400 lg:min-h-0">
+                  {weeklyBank.pleasureMarginKcal > 0
+                    ? "Marge plaisir disponible cette semaine"
+                    : weeklyBank.pleasureMarginKcal < 0
+                      ? "Petit dépassement, rien de grave"
+                      : "Se remplit au fil de tes repas"}
+                </p>
+              </div>
+            </button>
+            <TileQuickButton
+              label="Voir ma semaine"
+              tone="emerald"
+              reducedMotion={Boolean(shouldReduceMotion)}
+              onClick={() => openSheet("weekly_bank")}
+            />
           </HomeMotionTile>
         )}
 

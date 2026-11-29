@@ -4,7 +4,9 @@ export type HomeTile3DKind =
   | "steps"
   | "weight"
   | "meals"
-  | "body";
+  | "body"
+  | "fiber"
+  | "bank";
 
 export interface HomeTile3DSpec {
   kind: HomeTile3DKind;
@@ -91,6 +93,30 @@ export const HOME_TILE_3D_MANIFEST: Record<HomeTile3DKind, HomeTile3DSpec> = {
     floatAmp: 0.06,
     initialRotY: 0.1,
     initialRotX: 0.16,
+  },
+  fiber: {
+    kind: "fiber",
+    labelFr: "Fibres & micro",
+    modelUrl: "/models/home/tile-fiber.glb",
+    accentHex: "#a78bfa",
+    secondaryHex: "#34d399",
+    baseScale: 1.04,
+    spinSpeed: 0.5,
+    floatAmp: 0.055,
+    initialRotY: 0.3,
+    initialRotX: 0.16,
+  },
+  bank: {
+    kind: "bank",
+    labelFr: "Marge 7 jours",
+    modelUrl: "/models/home/tile-bank.glb",
+    accentHex: "#34d399",
+    secondaryHex: "#fbbf24",
+    baseScale: 1.04,
+    spinSpeed: 0.44,
+    floatAmp: 0.055,
+    initialRotY: -0.6,
+    initialRotX: 0.14,
   },
 };
 

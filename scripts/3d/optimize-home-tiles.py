@@ -18,7 +18,7 @@ RAW_DIR = ROOT_REPO / "tools/tripo/runtime/home-tiles/raw"
 OUT_DIR = ROOT_REPO / "vitalpulse/public/models/home"
 QA_DIR = ROOT_REPO / "vitalpulse/scripts/3d/qa/home-tiles"
 
-TILE_IDS = ["fasting", "hydration", "steps", "weight", "meals", "body"]
+TILE_IDS = ["fasting", "hydration", "steps", "weight", "meals", "body", "fiber", "bank"]
 MAX_TRIS_TARGET = 7000
 
 
