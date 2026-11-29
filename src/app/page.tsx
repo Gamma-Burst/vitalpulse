@@ -5,8 +5,10 @@ import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { SPRING_PILL, SPRING_SNAPPY } from "@/components/ui/MotionPrimitives";
 import {
   Activity,
+  AlertTriangle,
   BookOpen,
   Camera,
+  Check,
   ChefHat,
   Clock,
   Crown,
@@ -97,6 +99,7 @@ import { FwAiCoachView } from "@/components/FwAiCoachView";
 import { SubscriptionModal } from "@/components/SubscriptionModal";
 import { VoiceAutofillSheet } from "@/components/VoiceAutofillSheet";
 import { StreakSheet } from "@/components/StreakSheet";
+import { AccountMenuSheet } from "@/components/ui/AccountMenuSheet";
 import { createDefaultStreakState, reconcileStreakState } from "@/lib/streak-engine";
 import {
   buildMealEntryFromVoiceAction,
@@ -298,6 +301,7 @@ export default function VitalPulseApp() {
   const [subscriptionReasonFr, setSubscriptionReasonFr] = useState<string | null>(null);
   const [voiceAutofillOpen, setVoiceAutofillOpen] = useState(false);
   const [streakSheetOpen, setStreakSheetOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const savedNoticeTimerRef = useRef<number | null>(null);
   const tabScrollPositionsRef = useRef<Partial<Record<TabId, number>>>({});
@@ -1441,12 +1445,19 @@ export default function VitalPulseApp() {
                 </div>
                 <span
                   title={dailyGoalHealth.reasonFr}
-                  className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                  aria-label={dailyGoalHealth.status === "on_track" ? "En bonne voie" : "À surveiller"}
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
                     dailyGoalHealth.status === "on_track"
-                      ? "bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.9)]"
-                      : "bg-rose-500 animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.9)]"
+                      ? "bg-emerald-400 text-slate-950 shadow-[0_0_8px_rgba(16,185,129,0.6)]"
+                      : "bg-rose-500 text-white shadow-[0_0_8px_rgba(244,63,94,0.6)]"
                   }`}
-                />
+                >
+                  {dailyGoalHealth.status === "on_track" ? (
+                    <Check className="h-3 w-3" />
+                  ) : (
+                    <AlertTriangle className="h-3 w-3" />
+                  )}
+                </span>
               </button>
 
               <div className="pt-2 mt-2 border-t border-slate-500/15 space-y-1">
@@ -1482,44 +1493,46 @@ export default function VitalPulseApp() {
                   triggerLightHaptic();
                   setQuickActionsOpen(true);
                 }}
-                className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-500/15 border border-emerald-400/35 px-3 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25"
+                className="w-full flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-2.5 text-sm font-extrabold text-slate-950 shadow-md shadow-emerald-500/20 hover:bg-emerald-400"
               >
                 <Plus className="h-4 w-4" />
                 Action rapide
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerLightHaptic();
-                  setGoalsModalOpen(true);
-                }}
-                className="w-full flex items-center justify-center gap-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/20"
-              >
-                <Trophy className="h-4 w-4 text-amber-300" />
-                Mes Objectifs
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerLightHaptic();
-                  setWearablesOpen(true);
-                }}
-                className="w-full flex items-center justify-center gap-2 rounded-xl border border-slate-500/25 bg-slate-500/10 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-cyan-400/40"
-              >
-                <Watch className="h-4 w-4 text-cyan-300" />
-                Montre &amp; Capteurs
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerLightHaptic();
-                  openGlossaryCatalog();
-                }}
-                className="w-full flex items-center justify-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-200 hover:border-cyan-300/50 hover:bg-cyan-500/20"
-              >
-                <HelpCircle className="h-4 w-4 text-cyan-300" />
-                Lexique Santé (?)
-              </button>
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerLightHaptic();
+                    setGoalsModalOpen(true);
+                  }}
+                  className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border border-slate-500/20 bg-slate-500/10 px-1 text-[11px] font-semibold text-slate-200 hover:border-amber-400/45"
+                >
+                  <Trophy className="h-4 w-4 text-amber-300" />
+                  Objectifs
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerLightHaptic();
+                    setWearablesOpen(true);
+                  }}
+                  className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border border-slate-500/20 bg-slate-500/10 px-1 text-[11px] font-semibold text-slate-200 hover:border-cyan-400/45"
+                >
+                  <Watch className="h-4 w-4 text-cyan-300" />
+                  Montre
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerLightHaptic();
+                    openGlossaryCatalog();
+                  }}
+                  className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border border-slate-500/20 bg-slate-500/10 px-1 text-[11px] font-semibold text-slate-200 hover:border-cyan-300/45"
+                >
+                  <HelpCircle className="h-4 w-4 text-cyan-300" />
+                  Lexique
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() => {
@@ -1527,14 +1540,10 @@ export default function VitalPulseApp() {
                   setSubscriptionReasonFr(null);
                   setSubscriptionOpen(true);
                 }}
-                className={`w-full flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition ${
-                  isFwPlusActive(state.subscription)
-                    ? "border-amber-400/45 bg-amber-500/15 text-amber-200"
-                    : "border-emerald-400/35 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20"
-                }`}
+                className="w-full flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/10"
               >
-                <Crown className="h-4 w-4 text-amber-300" />
-                {isFwPlusActive(state.subscription) ? "FW+ Actif" : "FolloWeight Plus (FW+)"}
+                <Crown className="h-3.5 w-3.5 text-amber-300" />
+                {isFwPlusActive(state.subscription) ? "FW+ Actif" : "Découvrir FolloWeight Plus"}
               </button>
             </div>
           </div>
@@ -1563,10 +1572,13 @@ export default function VitalPulseApp() {
         {/* Main Content */}
         <div className="flex-1 min-w-0">
           {/* Topbar Mobile Épurée */}
-          <header className="lg:hidden sticky top-0 z-30 vp-mobile-header bg-[var(--vp-surface-glass)] backdrop-blur-md border-b border-slate-500/15 px-2.5 pb-2 flex items-center justify-between gap-1.5">
-            <FolloWeightLogo size={26} showWordmark={true} subtitle="" compactMobileWordmark />
+          <header
+            data-home-clip="top"
+            className="lg:hidden sticky top-0 z-30 vp-mobile-header bg-[var(--vp-surface-glass)] backdrop-blur-md border-b border-slate-500/15 px-3 pb-2 flex items-center justify-between gap-2"
+          >
+            <FolloWeightLogo size={28} showWordmark={true} subtitle="" compactMobileWordmark />
 
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 data-testid="streak-header-pill"
@@ -1576,7 +1588,7 @@ export default function VitalPulseApp() {
                 }}
                 aria-label={`Ma série quotidienne : ${streakSnapshot.currentStreak} jours`}
                 title={`Série : ${streakSnapshot.currentStreak} j · ${streakSnapshot.freezeInventory} Gel(s)`}
-                className={`inline-flex h-8 items-center gap-1 rounded-xl border px-2 text-xs font-black tracking-tight transition ${
+                className={`inline-flex h-11 min-w-[44px] items-center justify-center gap-1 rounded-2xl border px-2.5 text-sm font-black tracking-tight transition ${
                   isStreakFrozenToday
                     ? "border-sky-400/55 bg-sky-500/20 text-sky-200"
                     : isStreakLitToday
@@ -1587,7 +1599,7 @@ export default function VitalPulseApp() {
                 }`}
               >
                 <Flame
-                  className={`h-3.5 w-3.5 shrink-0 ${
+                  className={`h-4 w-4 shrink-0 ${
                     isStreakFrozenToday
                       ? "text-sky-300"
                       : streakSnapshot.currentStreak > 0
@@ -1607,94 +1619,58 @@ export default function VitalPulseApp() {
                   triggerLightHaptic();
                   navigateToTab("fw_ai");
                 }}
-                aria-label="Ouvrir Coach IA 3D"
-                className={`inline-flex h-8 items-center gap-1 rounded-xl border-2 px-2.5 text-[11px] font-extrabold tracking-tight transition shadow-sm ${
+                aria-label={`Ouvrir Coach IA · ${
+                  dailyGoalHealth.status === "on_track" ? "En bonne voie" : "À surveiller"
+                }`}
+                className={`inline-flex h-11 items-center gap-1.5 rounded-2xl border-2 px-3 text-xs font-extrabold tracking-tight transition shadow-sm ${
                   activeTab === "fw_ai"
                     ? "border-emerald-300 bg-emerald-500 text-slate-950 shadow-emerald-500/30"
                     : "border-emerald-500/60 bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 text-[var(--vp-text)] hover:border-emerald-400"
                 }`}
               >
-                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                <Sparkles className="h-4 w-4 shrink-0" />
                 <span className="whitespace-nowrap">Coach IA</span>
                 <span
-                  className={`h-2 w-2 shrink-0 rounded-full ${
+                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
                     dailyGoalHealth.status === "on_track"
-                      ? "bg-emerald-300"
-                      : "bg-rose-400 animate-pulse"
+                      ? "bg-emerald-400 text-slate-950"
+                      : "bg-rose-500 text-white"
                   }`}
-                />
+                >
+                  {dailyGoalHealth.status === "on_track" ? (
+                    <Check className="h-3 w-3" />
+                  ) : (
+                    <AlertTriangle className="h-2.5 w-2.5" />
+                  )}
+                </span>
               </button>
 
               {installPrompt && (
                 <button
                   type="button"
                   onClick={() => void installPrompt.prompt()}
-                  className="inline-flex h-8 items-center gap-1 px-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-[11px]"
+                  className="inline-flex h-11 items-center gap-1 px-2.5 rounded-2xl bg-emerald-500 text-slate-950 font-bold text-xs"
                 >
-                  <Download className="w-3 h-3" />
+                  <Download className="w-3.5 h-3.5" />
                   App
                 </button>
               )}
+
               <button
                 type="button"
+                data-testid="header-account-menu"
                 onClick={() => {
                   triggerLightHaptic();
-                  setWearablesOpen(true);
+                  setAccountMenuOpen(true);
                 }}
-                aria-label="Montres & Capteurs"
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-500/25 bg-slate-500/10 text-cyan-300"
-              >
-                <Watch className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerLightHaptic();
-                  navigateToTab("profile");
-                }}
-                aria-label="Profil & Défis"
-                className={`flex h-8 w-8 items-center justify-center rounded-xl border ${
+                aria-label="Mon compte, montre, lexique et thème"
+                className={`flex h-11 w-11 items-center justify-center rounded-2xl border ${
                   activeTab === "profile"
                     ? "border-emerald-400 bg-emerald-500/20 text-emerald-300"
-                    : "border-slate-500/25 bg-slate-500/10 text-slate-300"
+                    : "border-slate-500/25 bg-slate-500/10 text-slate-200"
                 }`}
               >
-                <UserCheck className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerLightHaptic();
-                  openGlossaryCatalog();
-                }}
-                aria-label="Lexique Santé sans jargon"
-                title="Lexique Santé : comprendre tous les termes"
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-cyan-400/35 bg-cyan-500/15 text-cyan-200 transition hover:bg-cyan-500/25"
-              >
-                <HelpCircle className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerLightHaptic();
-                  setThemeColorOpen(true);
-                }}
-                aria-label="Couleur et apparence du thème"
-                title="Couleur et thème"
-                className="hidden min-[420px]:flex h-8 w-8 items-center justify-center rounded-xl border border-slate-500/25 bg-slate-500/10 text-emerald-300"
-              >
-                <Palette className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerLightHaptic();
-                  setTheme((t) => (t === "dark" ? "light" : "dark"));
-                }}
-                aria-label="Basculer thème clair ou sombre"
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-500/25 bg-slate-500/10 text-amber-300"
-              >
-                {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                <UserCheck className="h-5 w-5" />
               </button>
             </div>
           </header>
@@ -1793,7 +1769,11 @@ export default function VitalPulseApp() {
             </div>
           )}
 
-          <main className="max-w-6xl mx-auto p-4 sm:p-6">
+          <main
+            className={`mx-auto p-4 sm:p-6 ${
+              activeTab === "dashboard" ? "max-w-6xl min-[1440px]:max-w-[1480px]" : "max-w-6xl"
+            }`}
+          >
             <AnimatePresence>
               {savedNotice && (
                 <motion.div
@@ -2022,6 +2002,10 @@ export default function VitalPulseApp() {
                 }}
                 onOpenQuickWeight={() => setQuickWeightOpen(true)}
                 onOpenVoiceAutofill={() => setVoiceAutofillOpen(true)}
+                streakDays={streakSnapshot.currentStreak}
+                streakProtectedToday={streakSnapshot.isTodayProtected}
+                onOpenStreak={() => setStreakSheetOpen(true)}
+                todayWorkouts={todayWorkouts}
               />
             )}
 
@@ -2357,6 +2341,7 @@ export default function VitalPulseApp() {
         {/* Dock flottant 5 slots Mobile (Accueil · Nutrition · ＋ · Activité · Progrès) */}
         <nav
           aria-label="Navigation principale"
+          data-home-clip="bottom"
           className="vp-glass-dock vp-safe-pb lg:hidden fixed bottom-2 inset-x-3 z-40 rounded-3xl grid grid-cols-5 items-center px-1.5 py-1.5"
         >
           <button
@@ -2700,6 +2685,24 @@ export default function VitalPulseApp() {
             }))
           }
           onNotify={notifySavedAndScrollHome}
+        />
+
+        <AccountMenuSheet
+          open={accountMenuOpen}
+          onClose={() => setAccountMenuOpen(false)}
+          profileName={state.profile.name}
+          theme={theme}
+          fwPlusActive={isFwPlusActive(state.subscription)}
+          onOpenProfile={() => navigateToTab("profile")}
+          onOpenWearables={() => setWearablesOpen(true)}
+          onOpenGoals={() => setGoalsModalOpen(true)}
+          onOpenGlossary={() => openGlossaryCatalog()}
+          onOpenThemeColor={() => setThemeColorOpen(true)}
+          onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+          onOpenSubscription={() => {
+            setSubscriptionReasonFr(null);
+            setSubscriptionOpen(true);
+          }}
         />
 
         <GlossaryPortalHost />

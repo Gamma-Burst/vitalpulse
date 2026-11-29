@@ -274,11 +274,18 @@ export function Home3DRegistryProvider({
       }
 
       const canvasRect = syncSize();
-      const vw = Math.max(1, Math.round(canvasRect.width || window.innerWidth));
-      const vh = Math.max(1, Math.round(canvasRect.height || window.innerHeight));
-      const isMobile = vw < 1024;
-      const minVisibleTop = isMobile ? canvasRect.top + 56 : canvasRect.top;
-      const maxVisibleBottom = isMobile ? canvasRect.bottom - 76 : canvasRect.bottom;
+      const topClipEl = document.querySelector<HTMLElement>('[data-home-clip="top"]');
+      const bottomClipEl = document.querySelector<HTMLElement>('[data-home-clip="bottom"]');
+      const topClipRect = topClipEl?.getBoundingClientRect();
+      const bottomClipRect = bottomClipEl?.getBoundingClientRect();
+      const minVisibleTop =
+        topClipRect && topClipRect.height > 0 && topClipRect.bottom > canvasRect.top
+          ? Math.max(canvasRect.top, topClipRect.bottom)
+          : canvasRect.top;
+      const maxVisibleBottom =
+        bottomClipRect && bottomClipRect.height > 0 && bottomClipRect.top < canvasRect.bottom
+          ? Math.min(canvasRect.bottom, bottomClipRect.top)
+          : canvasRect.bottom;
 
       renderer.setScissorTest(false);
       renderer.clear();

@@ -6,6 +6,8 @@ import gsap from "gsap";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Home3DRegistryProvider, Tile3DSlot } from "@/components/home/HomeBento3DStage";
 import { HomeMotionTile } from "@/components/home/HomeMotionTile";
+import { TileProgressRing } from "@/components/home/TileProgressRing";
+import { computeNextBestAction, computeWeightGoalProgress } from "@/lib/home-next-action";
 
 const HeroWebGLAurora = dynamic(
   () => import("@/components/home/HeroWebGLAurora").then((m) => m.HeroWebGLAurora),
@@ -19,7 +21,9 @@ import {
   ChevronDown,
   ChevronRight,
   Droplets,
+  Flame,
   FlaskConical,
+  Footprints,
   HeartPulse,
   Image as ImageIcon,
   Mic,
@@ -56,6 +60,7 @@ import {
   UserProfile,
   WearableSyncState,
   WeightTrendPoint,
+  WorkoutSession,
 } from "@/types/vitalpulse";
 import type { GoalEvaluationSnapshot } from "@/lib/goals-celebration-engine";
 import type { BodyLabSubTab } from "@/components/BodyLabView";
@@ -231,6 +236,50 @@ export interface DashboardViewProps {
   onOpenPhotoMeal?: () => void;
   onOpenQuickWeight?: () => void;
   onOpenVoiceAutofill?: () => void;
+  streakDays?: number;
+  streakProtectedToday?: boolean;
+  onOpenStreak?: () => void;
+  todayWorkouts?: WorkoutSession[];
+}
+
+const BENTO_TILE_BASE =
+  "vp-card group relative flex min-h-[200px] flex-col justify-between gap-3 rounded-3xl p-4 text-left";
+
+const TILE_QUICK_TONES = {
+  amber: "border-amber-400/35 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25",
+  sky: "border-sky-400/35 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25",
+  emerald: "border-emerald-400/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25",
+  cyan: "border-cyan-400/35 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25",
+  orange: "border-orange-400/35 bg-orange-500/15 text-orange-200 hover:bg-orange-500/25",
+  rose: "border-rose-400/35 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25",
+} as const;
+
+function TileQuickButton({
+  label,
+  tone,
+  onClick,
+  reducedMotion,
+}: {
+  label: string;
+  tone: keyof typeof TILE_QUICK_TONES;
+  onClick: () => void;
+  reducedMotion: boolean;
+}) {
+  return (
+    <motion.button
+      type="button"
+      whileTap={reducedMotion ? undefined : { scale: 0.95 }}
+      transition={SPRING_SNAPPY}
+      onClick={(e) => {
+        e.stopPropagation();
+        triggerLightHaptic();
+        onClick();
+      }}
+      className={`relative z-10 inline-flex min-h-[40px] w-full items-center justify-center rounded-xl border px-2 text-xs font-bold transition ${TILE_QUICK_TONES[tone]}`}
+    >
+      {label}
+    </motion.button>
+  );
 }
 
 type WrittenEstimatePayload = Omit<
@@ -369,6 +418,10 @@ export function DashboardView({
   onOpenPhotoMeal,
   onOpenQuickWeight,
   onOpenVoiceAutofill,
+  streakDays = 0,
+  streakProtectedToday = false,
+  onOpenStreak,
+  todayWorkouts = [],
 }: DashboardViewProps) {
   const shouldReduceMotion = useReducedMotion();
   const [sheet, setSheet] = useState<ActiveSheetKind>(null);
@@ -695,8 +748,10 @@ export function DashboardView({
   const standardTiles = displayedWidgets.filter(
     (id) => id !== "health_connect" && !(id === "steps_watch" && hasHealthConnectTile)
   );
-  const oddTrailingTileId =
-    standardTiles.length % 2 === 1 ? standardTiles[standardTiles.length - 1] : null;
+  const oddTrailingTileId = (() => {
+    const gridTiles = standardTiles.filter((id) => id !== "mindset_coach");
+    return gridTiles.length % 2 === 1 ? gridTiles[gridTiles.length - 1] : null;
+  })();
   const homePriority: "weight" | "nutrition" | "activity" =
     profile.homePriority ??
     (profile.primaryGoal === "athletic_performance" || profile.primaryGoal === "muscle_gain"
@@ -790,12 +845,93 @@ export function DashboardView({
     workoutMinutes: todayBalance.workoutMinutes,
   });
 
+  const hasFastingTile = standardTiles.includes("fasting");
+  const fastingRingRatio =
+    !isDayOffToday &&
+    fastingLive &&
+    (fastingLive.mode === "fasting" || fastingLive.mode === "eating_window")
+      ? fastingLive.progress
+      : null;
+  const waterRatio = clampRingProgress(todayBalance.waterMl, anthro.targets.waterMl);
+  const stepsRatio = clampRingProgress(todayBalance.rawSteps, profile.dailyStepGoal);
+  const weightRatio = computeWeightGoalProgress(
+    weightTrend.length > 0 ? weightTrend[0].rawWeightKg : profile.weightKg,
+    profile.weightKg,
+    profile.targetWeightKg
+  );
+  const mealsRatio =
+    todayBalance.mealsCount === 0
+      ? 0
+      : clampRingProgress(todayBalance.intakeKcal, todayBalance.targetIntakeKcal);
+
+  const nextAction = computeNextBestAction({
+    hour: new Date(nowMs).getHours(),
+    mealsCount: todayBalance.mealsCount,
+    waterMl: todayBalance.waterMl,
+    waterTargetMl: anthro.targets.waterMl,
+    steps: todayBalance.rawSteps,
+    stepGoal: profile.dailyStepGoal,
+    weighedToday: latestWeightPoint?.dateKey === todayBalance.dateKey,
+    homePriority,
+    isFastingNow: !isDayOffToday && fastingLive?.mode === "fasting",
+    streakDays,
+    streakProtectedToday,
+  });
+
+  function runNextAction() {
+    triggerLightHaptic();
+    switch (nextAction.kind) {
+      case "weight":
+        if (onOpenQuickWeight) onOpenQuickWeight();
+        else openSheet("weight_ema");
+        break;
+      case "meal":
+        openSheet("barcode_meals");
+        break;
+      case "water":
+        setWaterSplashTick((t) => t + 1);
+        onAddWater(250);
+        break;
+      case "walk":
+        onNavigateTab("activity");
+        break;
+      default:
+        onNavigateTab("fw_ai");
+    }
+  }
+
+  const todayTimeline = [
+    ...todayMeals.map((m) => ({
+      id: `meal-${m.id}`,
+      kind: "meal" as const,
+      sortKey: m.createdAt,
+      timeHm: formatClockHm(Date.parse(m.createdAt)),
+      titleFr: m.dishTitle || "Repas",
+      detailFr: `${m.caloriesCentral} kcal · ${Math.round(m.macros.proteinG)} g protéines`,
+    })),
+    ...todayWorkouts.map((w) => ({
+      id: `wo-${w.id}`,
+      kind: "workout" as const,
+      sortKey: w.startedAt,
+      timeHm: formatClockHm(Date.parse(w.startedAt)),
+      titleFr: w.title,
+      detailFr: `${w.durationMinutes} min · ${w.netCaloriesBurned} kcal`,
+    })),
+  ]
+    .filter((item) => Number.isFinite(Date.parse(item.sortKey)))
+    .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+    .slice(-8);
+
   return (
     <Home3DRegistryProvider
       paused={sheet !== null}
       reducedMotion={Boolean(shouldReduceMotion)}
     >
-    <div ref={homeRootRef} className="space-y-4">
+    <div
+      ref={homeRootRef}
+      className="min-[1440px]:grid min-[1440px]:grid-cols-[minmax(0,1fr)_340px] min-[1440px]:items-start min-[1440px]:gap-6"
+    >
+      <div className="min-w-0 space-y-4">
       {/* Bannière Mode Démo discrète */}
       {profile.isDemoProfile && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/35 bg-amber-500/10 px-4 py-2.5 text-xs">
@@ -892,12 +1028,21 @@ export function DashboardView({
               <Sparkles className="h-4 w-4 shrink-0 text-emerald-300" />
               <span className="whitespace-nowrap">Coach FW AI</span>
               <span
-                className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-bold ${
                   dailyGoalHealth.status === "on_track"
-                    ? "bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.9)]"
-                    : "bg-rose-500 animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.9)]"
+                    ? "bg-emerald-500/20 text-emerald-200"
+                    : "bg-rose-500/20 text-rose-200"
                 }`}
-              />
+              >
+                {dailyGoalHealth.status === "on_track" ? (
+                  <Check className="h-3 w-3" />
+                ) : (
+                  <AlertTriangle className="h-3 w-3" />
+                )}
+                <span className="hidden sm:inline">
+                  {dailyGoalHealth.status === "on_track" ? "En bonne voie" : "À surveiller"}
+                </span>
+              </span>
             </button>
             <button
               type="button"
@@ -971,6 +1116,68 @@ export function DashboardView({
         </div>
       </div>
 
+      {/* #0 PROCHAINE ÉTAPE : 1 seule action recommandée (coach qui guide) */}
+      <section
+        data-home-reveal="1"
+        data-testid="home-next-action"
+        className={`vp-card relative overflow-hidden rounded-3xl p-4 sm:p-5 ${
+          nextAction.allGood ? "border-emerald-400/40" : "border-orange-400/30"
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            triggerLightHaptic();
+            onOpenStreak?.();
+          }}
+          className="flex max-w-full items-center gap-1.5 text-left text-xs font-semibold text-slate-200 hover:text-white"
+        >
+          <Flame
+            className={`h-4 w-4 shrink-0 ${
+              streakProtectedToday ? "fill-current text-orange-400" : "text-orange-300"
+            }`}
+          />
+          <span className="truncate">{nextAction.introFr}</span>
+        </button>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+              {nextAction.allGood ? "Bravo" : "Prochaine étape"}
+            </p>
+            <p className="mt-0.5 font-display text-xl font-extrabold leading-tight text-white sm:text-2xl">
+              {nextAction.titleFr}
+            </p>
+            <p className="mt-1 text-sm text-slate-300">{nextAction.detailFr}</p>
+            {nextAction.rewardFr && (
+              <span className="mt-2 inline-flex items-center rounded-full border border-orange-400/40 bg-orange-500/15 px-2.5 py-0.5 text-xs font-bold text-orange-200">
+                {nextAction.rewardFr}
+              </span>
+            )}
+          </div>
+          <motion.button
+            type="button"
+            data-testid="home-next-action-cta"
+            whileTap={shouldReduceMotion ? undefined : { scale: 0.95 }}
+            transition={SPRING_SNAPPY}
+            onClick={runNextAction}
+            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-5 text-sm font-extrabold text-slate-950 shadow-md shadow-emerald-500/25 hover:bg-emerald-400 sm:w-auto"
+          >
+            {nextAction.kind === "water" ? (
+              <Droplets className="h-4 w-4" />
+            ) : nextAction.kind === "meal" ? (
+              <Utensils className="h-4 w-4" />
+            ) : nextAction.kind === "weight" ? (
+              <Scale className="h-4 w-4" />
+            ) : nextAction.kind === "walk" ? (
+              <Footprints className="h-4 w-4" />
+            ) : (
+              <Sparkles className="h-4 w-4" />
+            )}
+            {nextAction.ctaFr}
+          </motion.button>
+        </div>
+      </section>
+
       {/* #1 HERO ADAPTATIF SELON PRIORITÉ CHOISIE (Poids / Nutrition / Activité) */}
       {homePriority === "weight" && (
         <motion.section
@@ -1034,7 +1241,7 @@ export function DashboardView({
               <p className="text-[11px] text-slate-400">Nutrition du jour</p>
               <p className="mt-0.5 text-sm font-extrabold text-white tabular-nums">
                 {todayBalance.mealsCount === 0
-                  ? "Aucun repas renseigné"
+                  ? "Ajoute ton 1er repas →"
                   : `${todayBalance.intakeKcal} / ${todayBalance.targetIntakeKcal} kcal`}
               </p>
             </button>
@@ -1121,7 +1328,7 @@ export function DashboardView({
               <p className="text-[11px] text-slate-400">Nutrition</p>
               <p className="mt-0.5 text-sm font-extrabold text-white tabular-nums">
                 {todayBalance.mealsCount === 0
-                  ? "Aucun repas renseigné"
+                  ? "Ajoute ton 1er repas →"
                   : `${todayBalance.intakeKcal} kcal`}
               </p>
             </button>
@@ -1158,7 +1365,7 @@ export function DashboardView({
                   <p className="text-[11px] text-slate-400">Mangé</p>
                   <p className="font-display text-base sm:text-lg font-extrabold text-white tabular-nums">
                     {todayBalance.mealsCount === 0 ? (
-                      <span className="text-xs font-bold text-slate-300">Aucun repas</span>
+                      <span className="text-xs font-bold text-slate-300">À venir</span>
                     ) : (
                       <>
                         <AnimatedNumber value={todayBalance.intakeKcal} />{" "}
@@ -1230,7 +1437,7 @@ export function DashboardView({
                 <span className="inline-flex items-center gap-1.5">
                   <span>
                     {todayBalance.mealsCount === 0
-                      ? "Aucun repas renseigné aujourd'hui"
+                      ? "Ton 1er repas t'attend"
                       : `${todayBalance.mealsCount} repas`}
                   </span>
                   {todayBalance.sportRefuelKcal > 0 && (
@@ -1250,81 +1457,8 @@ export function DashboardView({
       </motion.section>
       )}
 
-      {/* #2 QUATRE BOUTONS D'ACTION RAPIDE LEAN (Pesée · Repas · Eau · Activité) */}
-      <div className="grid grid-cols-4 gap-2">
-        <motion.button
-          type="button"
-          data-home-reveal="1"
-          whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
-          transition={SPRING_SNAPPY}
-          onClick={() => {
-            triggerLightHaptic();
-            if (onOpenQuickWeight) onOpenQuickWeight();
-            else openSheet("weight_ema");
-          }}
-          className="vp-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-emerald-400/35 px-2 py-2.5 text-center transition hover:-translate-y-0.5 hover:border-emerald-400/70"
-        >
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
-            <Scale className="h-4 w-4" />
-          </span>
-          <span className="text-[11px] font-extrabold text-white">Poids</span>
-        </motion.button>
-
-        <motion.button
-          type="button"
-          data-home-reveal="1"
-          whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
-          transition={SPRING_SNAPPY}
-          onClick={() => {
-            triggerLightHaptic();
-            if (onOpenPhotoMeal) onOpenPhotoMeal();
-            else onNavigateTab("scanner");
-          }}
-          className="vp-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center transition hover:-translate-y-0.5 hover:border-cyan-400/50"
-        >
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-500/15 text-cyan-300">
-            <Camera className="h-4 w-4" />
-          </span>
-          <span className="text-[11px] font-extrabold text-white">Repas</span>
-        </motion.button>
-
-        <motion.button
-          type="button"
-          data-home-reveal="1"
-          whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
-          transition={SPRING_SNAPPY}
-          onClick={() => openSheet("hydration")}
-          className="vp-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center transition hover:-translate-y-0.5 hover:border-sky-400/50"
-        >
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-500/15 text-sky-300">
-            <Droplets className="h-4 w-4" />
-          </span>
-          <span className="text-[11px] font-extrabold leading-tight text-white">Eau</span>
-          <span className="text-[10px] font-bold leading-none text-sky-300 tabular-nums">
-            {todayBalance.waterMl} mL
-          </span>
-        </motion.button>
-
-        <motion.button
-          type="button"
-          data-home-reveal="1"
-          whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
-          transition={SPRING_SNAPPY}
-          onClick={() => {
-            triggerLightHaptic();
-            onNavigateTab("activity");
-          }}
-          className="vp-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-slate-500/20 px-2 py-2.5 text-center transition hover:-translate-y-0.5 hover:border-amber-400/50"
-        >
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-500/15 text-amber-300">
-            <Play className="h-4 w-4 fill-current" />
-          </span>
-          <span className="text-[11px] font-extrabold text-white">Activité</span>
-        </motion.button>
-      </div>
-
       {/* #3 BANDEAU JEÛNE COMPACT (1 ligne · Journée Off ou chrono en direct) */}
-      {showFastingBanner && isDayOffToday && (
+      {showFastingBanner && !hasFastingTile && isDayOffToday && (
         <button
           type="button"
           onClick={() => {
@@ -1344,7 +1478,7 @@ export function DashboardView({
           <span className="shrink-0 text-[11px] font-bold text-amber-300">Changer →</span>
         </button>
       )}
-      {showFastingBanner && !isDayOffToday && fasting && fasting.protocolId !== "none" && fastingLive && (
+      {showFastingBanner && !hasFastingTile && !isDayOffToday && fasting && fasting.protocolId !== "none" && fastingLive && (
         <button
           type="button"
           onClick={() => {
@@ -1624,8 +1758,7 @@ export function DashboardView({
 
         {standardTiles.includes("fasting") && (
           <HomeMotionTile
-            as="button"
-            onClick={() => openSheet("fasting")}
+            as="div"
             spotlightColor={
               fastingLive?.mode === "eating_window"
                 ? "rgba(16, 185, 129, 0.18)"
@@ -1633,7 +1766,7 @@ export function DashboardView({
             }
             reducedMotion={Boolean(shouldReduceMotion)}
             onHoverChange={(h) => setHoveredTileId(h ? "fasting" : null)}
-            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left ${
+            className={`${BENTO_TILE_BASE} ${
               oddTrailingTileId === "fasting" ? "col-span-2 lg:col-span-1" : ""
             } ${
               fastingLive?.mode === "eating_window"
@@ -1641,43 +1774,86 @@ export function DashboardView({
                 : "hover:border-amber-400/45"
             }`}
           >
-            <div className="flex w-full items-start justify-between gap-2">
-              <Tile3DSlot
-                kind="fasting"
-                size={50}
-                ratio={fastingLive?.progress ?? 0.25}
-                hovered={hoveredTileId === "fasting"}
-                active={fastingLive?.mode === "eating_window"}
-                fallback={
-                  <LiveTileIcon
+            <button
+              type="button"
+              onClick={() => openSheet("fasting")}
+              aria-label="Voir le détail du jeûne"
+              className="flex flex-1 flex-col items-start justify-between gap-3 text-left"
+            >
+              <div className="flex w-full items-start justify-between gap-2">
+                <TileProgressRing
+                  ratio={fastingRingRatio}
+                  color={fastingLive?.mode === "eating_window" ? "#34d399" : "#fbbf24"}
+                  label="Jeûne"
+                  reducedMotion={Boolean(shouldReduceMotion)}
+                >
+                  <Tile3DSlot
                     kind="fasting"
+                    size={50}
                     ratio={fastingLive?.progress ?? 0.25}
-                    active={fastingLive?.mode === "fasting" || fastingLive?.mode === "eating_window"}
+                    hovered={hoveredTileId === "fasting"}
+                    active={fastingLive?.mode === "eating_window"}
+                    fallback={
+                      <LiveTileIcon
+                        kind="fasting"
+                        ratio={fastingLive?.progress ?? 0.25}
+                        active={fastingLive?.mode === "fasting" || fastingLive?.mode === "eating_window"}
+                      />
+                    }
                   />
+                </TileProgressRing>
+                <span
+                  className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${
+                    isDayOffToday
+                      ? "border-amber-400/40 bg-amber-500/15 text-amber-200"
+                      : fastingLive?.mode === "eating_window"
+                        ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-300"
+                        : "border-amber-400/30 bg-amber-500/15 text-amber-300"
+                  }`}
+                >
+                  {isDayOffToday ? "OFF" : fastingLive?.protocol.badge || "16:8"}
+                </span>
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-300">
+                  {fastingLive?.mode === "eating_window" ? "Repas ouvert" : "Jeûne"}
+                </p>
+                <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
+                  {isDayOffToday
+                    ? "Journée Off"
+                    : fastingLive?.mode === "fasting" || fastingLive?.mode === "eating_window"
+                      ? fastingLive.countdownHms
+                      : fastingLive?.mode === "scheduled"
+                        ? "Planifié"
+                        : "Prêt"}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {isDayOffToday
+                    ? "Pause aujourd'hui, reprise demain"
+                    : fastingLive?.mode === "fasting"
+                      ? "Pense à bien t'hydrater 💧"
+                      : fastingLive?.mode === "eating_window"
+                        ? "Fenêtre repas en cours"
+                        : fastingLive?.mode === "scheduled"
+                          ? `Début dans ${fastingLive.countdownHms}`
+                          : "Lance ton chrono quand tu veux"}
+                </p>
+              </div>
+            </button>
+            <TileQuickButton
+              label={isDayOffToday ? "Changer le jeûne" : "Ouvrir le chrono"}
+              tone="amber"
+              reducedMotion={Boolean(shouldReduceMotion)}
+              onClick={() => {
+                if (isDayOffToday) {
+                  setDayFastingScope("today");
+                  openSheet("day_fasting");
+                  return;
                 }
-              />
-              <span
-                className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                  fastingLive?.mode === "eating_window"
-                    ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-300"
-                    : "border-amber-400/30 bg-amber-500/15 text-amber-300"
-                }`}
-              >
-                {fastingLive?.protocol.badge || "16:8"}
-              </span>
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold text-slate-400">
-                {fastingLive?.mode === "eating_window" ? "Repas ouvert" : "Jeûne"}
-              </p>
-              <p className="font-display text-lg font-extrabold text-white tabular-nums">
-                {fastingLive?.mode === "fasting" || fastingLive?.mode === "eating_window"
-                  ? fastingLive.countdownHms
-                  : fastingLive?.mode === "scheduled"
-                    ? "Planifié"
-                    : "Prêt"}
-              </p>
-            </div>
+                if (onNavigateFasting) onNavigateFasting();
+                else onNavigateTab("fasting");
+              }}
+            />
           </HomeMotionTile>
         )}
 
@@ -1688,7 +1864,7 @@ export function DashboardView({
             pulseKey={waterSplashTick}
             reducedMotion={Boolean(shouldReduceMotion)}
             onHoverChange={(h) => setHoveredTileId(h ? "hydration" : null)}
-            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 ${
+            className={`${BENTO_TILE_BASE} hover:border-sky-400/45 ${
               oddTrailingTileId === "hydration" ? "col-span-2 lg:col-span-1" : ""
             }`}
           >
@@ -1696,188 +1872,294 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => openSheet("hydration")}
-              className="flex flex-col items-start gap-2 text-left"
+              aria-label="Voir le détail de l'hydratation"
+              className="flex flex-1 flex-col items-start justify-between gap-3 text-left"
             >
               <div className="flex w-full items-start justify-between gap-2">
-                <Tile3DSlot
-                  kind="hydration"
-                  size={50}
-                  ratio={clampRingProgress(todayBalance.waterMl, anthro.targets.waterMl)}
-                  hovered={hoveredTileId === "hydration"}
-                  pulseTick={waterSplashTick}
-                  fallback={
-                    <LiveTileIcon
-                      kind="hydration"
-                      ratio={clampRingProgress(todayBalance.waterMl, anthro.targets.waterMl)}
-                      splashTrigger={waterSplashTick}
-                    />
-                  }
-                />
-                <span className="text-[11px] font-bold text-sky-300 tabular-nums">
-                  {Math.round(
-                    clampRingProgress(todayBalance.waterMl, anthro.targets.waterMl) * 100
-                  )}{" "}
-                  %
+                <TileProgressRing
+                  ratio={waterRatio}
+                  color="#38bdf8"
+                  label="Hydratation"
+                  reducedMotion={Boolean(shouldReduceMotion)}
+                >
+                  <Tile3DSlot
+                    kind="hydration"
+                    size={50}
+                    ratio={waterRatio}
+                    hovered={hoveredTileId === "hydration"}
+                    pulseTick={waterSplashTick}
+                    fallback={
+                      <LiveTileIcon
+                        kind="hydration"
+                        ratio={waterRatio}
+                        splashTrigger={waterSplashTick}
+                      />
+                    }
+                  />
+                </TileProgressRing>
+                <span className="text-xs font-bold text-sky-300 tabular-nums">
+                  {Math.round(waterRatio * 100)} %
                 </span>
               </div>
               <div>
-                <p className="text-[11px] font-semibold text-slate-400">Hydratation</p>
-                <p className="font-display text-lg font-extrabold text-white tabular-nums">
+                <p className="text-xs font-semibold text-slate-300">Hydratation</p>
+                <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
                   <AnimatedNumber value={todayBalance.waterMl} suffix=" mL" />
+                </p>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {todayBalance.waterMl <= 0
+                    ? "Ton 1er verre t'attend"
+                    : waterRatio >= 1
+                      ? "Objectif atteint 🎉"
+                      : `Encore ${Math.max(0, anthro.targets.waterMl - todayBalance.waterMl).toLocaleString("fr-FR")} mL`}
                 </p>
               </div>
             </button>
-            <motion.button
-              type="button"
-              whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
-              transition={SPRING_SNAPPY}
+            <TileQuickButton
+              label="+250 mL"
+              tone="sky"
+              reducedMotion={Boolean(shouldReduceMotion)}
               onClick={() => {
-                triggerLightHaptic();
                 setWaterSplashTick((t) => t + 1);
                 onAddWater(250);
               }}
-              className="w-full rounded-xl bg-sky-500/15 py-1.5 text-xs font-bold text-sky-300 border border-sky-400/30 hover:bg-sky-500/25"
-            >
-              +250 mL
-            </motion.button>
+            />
           </HomeMotionTile>
         )}
 
         {standardTiles.includes("steps_watch") && (
           <HomeMotionTile
-            as="button"
-            onClick={() => openSheet("steps_watch")}
+            as="div"
             spotlightColor="rgba(52, 211, 153, 0.18)"
             reducedMotion={Boolean(shouldReduceMotion)}
             onHoverChange={(h) => setHoveredTileId(h ? "steps" : null)}
-            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-emerald-400/45 ${
+            className={`${BENTO_TILE_BASE} hover:border-emerald-400/45 ${
               oddTrailingTileId === "steps_watch" ? "col-span-2 lg:col-span-1" : ""
             }`}
           >
-            <div className="flex w-full items-start justify-between gap-2">
-              <Tile3DSlot
-                kind="steps"
-                size={50}
-                ratio={clampRingProgress(todayBalance.rawSteps, profile.dailyStepGoal)}
-                hovered={hoveredTileId === "steps"}
-                fallback={
-                  <LiveTileIcon
-                    kind="steps_watch"
-                    ratio={clampRingProgress(todayBalance.rawSteps, profile.dailyStepGoal)}
+            <button
+              type="button"
+              onClick={() => openSheet("steps_watch")}
+              aria-label="Voir le détail des pas"
+              className="flex flex-1 flex-col items-start justify-between gap-3 text-left"
+            >
+              <div className="flex w-full items-start justify-between gap-2">
+                <TileProgressRing
+                  ratio={stepsRatio}
+                  color="#34d399"
+                  label="Pas"
+                  reducedMotion={Boolean(shouldReduceMotion)}
+                >
+                  <Tile3DSlot
+                    kind="steps"
+                    size={50}
+                    ratio={stepsRatio}
+                    hovered={hoveredTileId === "steps"}
+                    fallback={<LiveTileIcon kind="steps_watch" ratio={stepsRatio} />}
                   />
-                }
-              />
-              {wearable?.lastHeartRateBpm ? (
-                <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-300 tabular-nums">
-                  {wearable.lastHeartRateBpm} BPM
-                </span>
-              ) : (
-                <Watch className="h-4 w-4 text-slate-400" />
-              )}
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold text-slate-400">Pas</p>
-              <p className="font-display text-lg font-extrabold text-white tabular-nums">
-                <AnimatedNumber value={todayBalance.rawSteps} />
-              </p>
-            </div>
+                </TileProgressRing>
+                {wearable?.lastHeartRateBpm ? (
+                  <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[11px] font-bold text-rose-300 tabular-nums">
+                    {wearable.lastHeartRateBpm} BPM
+                  </span>
+                ) : (
+                  <span className="text-xs font-bold text-emerald-300 tabular-nums">
+                    {Math.round(stepsRatio * 100)} %
+                  </span>
+                )}
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-300">Pas</p>
+                <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
+                  <AnimatedNumber value={todayBalance.rawSteps} />
+                </p>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {todayBalance.rawSteps <= 0
+                    ? "Chaque pas compte"
+                    : stepsRatio >= 1
+                      ? "Objectif atteint 🎉"
+                      : `Encore ${Math.max(0, profile.dailyStepGoal - todayBalance.rawSteps).toLocaleString("fr-FR")} pas`}
+                </p>
+              </div>
+            </button>
+            <TileQuickButton
+              label="+ Séance"
+              tone="emerald"
+              reducedMotion={Boolean(shouldReduceMotion)}
+              onClick={() => onNavigateTab("activity")}
+            />
           </HomeMotionTile>
         )}
 
         {standardTiles.includes("weight_ema") && (
           <HomeMotionTile
-            as="button"
-            onClick={() => openSheet("weight_ema")}
+            as="div"
             spotlightColor="rgba(34, 211, 238, 0.18)"
             reducedMotion={Boolean(shouldReduceMotion)}
             onHoverChange={(h) => setHoveredTileId(h ? "weight" : null)}
-            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-cyan-400/45 ${
+            className={`${BENTO_TILE_BASE} hover:border-cyan-400/45 ${
               oddTrailingTileId === "weight_ema" ? "col-span-2 lg:col-span-1" : ""
             }`}
           >
-            <div className="flex w-full items-start justify-between gap-2">
-              <Tile3DSlot
-                kind="weight"
-                size={50}
-                hovered={hoveredTileId === "weight"}
-                fallback={<LiveTileIcon kind="weight_ema" />}
-              />
-              <span className="text-[11px] font-bold text-cyan-300 tabular-nums">
-                Cible {formatDecimalFr(profile.targetWeightKg)}
-              </span>
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold text-slate-400">Poids</p>
-              <p className="font-display text-lg font-extrabold text-white tabular-nums">
-                {formatDecimalFr(profile.weightKg)} kg
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={() => openSheet("weight_ema")}
+              aria-label="Voir le détail du poids"
+              className="flex flex-1 flex-col items-start justify-between gap-3 text-left"
+            >
+              <div className="flex w-full items-start justify-between gap-2">
+                <TileProgressRing
+                  ratio={weightRatio}
+                  color="#22d3ee"
+                  label="Progression vers le poids cible"
+                  reducedMotion={Boolean(shouldReduceMotion)}
+                >
+                  <Tile3DSlot
+                    kind="weight"
+                    size={50}
+                    hovered={hoveredTileId === "weight"}
+                    fallback={<LiveTileIcon kind="weight_ema" />}
+                  />
+                </TileProgressRing>
+                <span className="text-xs font-bold text-cyan-300 tabular-nums">
+                  Cible {formatDecimalFr(profile.targetWeightKg)}
+                </span>
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-300">Poids</p>
+                <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
+                  {formatDecimalFr(profile.weightKg)} kg
+                </p>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {Math.abs(profile.weightKg - profile.targetWeightKg) < 0.05
+                    ? "Cible atteinte 🎉"
+                    : `Encore ${formatDecimalFr(Math.abs(profile.weightKg - profile.targetWeightKg))} kg`}
+                </p>
+              </div>
+            </button>
+            <TileQuickButton
+              label="+ Pesée"
+              tone="cyan"
+              reducedMotion={Boolean(shouldReduceMotion)}
+              onClick={() => {
+                if (onOpenQuickWeight) onOpenQuickWeight();
+                else openSheet("weight_ema");
+              }}
+            />
           </HomeMotionTile>
         )}
 
         {standardTiles.includes("barcode_meals") && (
           <HomeMotionTile
-            as="button"
-            onClick={() => openSheet("barcode_meals")}
+            as="div"
             spotlightColor="rgba(245, 158, 11, 0.18)"
             reducedMotion={Boolean(shouldReduceMotion)}
             onHoverChange={(h) => setHoveredTileId(h ? "meals" : null)}
-            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-amber-400/45 ${
+            className={`${BENTO_TILE_BASE} hover:border-amber-400/45 ${
               oddTrailingTileId === "barcode_meals" ? "col-span-2 lg:col-span-1" : ""
             }`}
           >
-            <div className="flex w-full items-start justify-between gap-2">
-              <Tile3DSlot
-                kind="meals"
-                size={50}
-                hovered={hoveredTileId === "meals"}
-                fallback={<LiveTileIcon kind="barcode_meals" />}
-              />
-              <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[10px] font-bold text-slate-300 tabular-nums">
-                {mealsWithPhotos.length} photos
-              </span>
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold text-slate-400">Repas</p>
-              <p className="font-display text-lg font-extrabold text-white tabular-nums">
-                {todayBalance.mealsCount} repas
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={() => openSheet("barcode_meals")}
+              aria-label="Voir les repas du jour"
+              className="flex flex-1 flex-col items-start justify-between gap-3 text-left"
+            >
+              <div className="flex w-full items-start justify-between gap-2">
+                <TileProgressRing
+                  ratio={mealsRatio}
+                  color="#f59e0b"
+                  label="Calories du jour"
+                  reducedMotion={Boolean(shouldReduceMotion)}
+                >
+                  <Tile3DSlot
+                    kind="meals"
+                    size={50}
+                    hovered={hoveredTileId === "meals"}
+                    fallback={<LiveTileIcon kind="barcode_meals" />}
+                  />
+                </TileProgressRing>
+                <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[11px] font-bold text-slate-300 tabular-nums">
+                  {mealsWithPhotos.length} photos
+                </span>
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-300">Repas</p>
+                <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
+                  {todayBalance.mealsCount} repas
+                </p>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {todayBalance.mealsCount === 0
+                    ? "Ton 1er repas t'attend"
+                    : `${todayBalance.intakeKcal} / ${todayBalance.targetIntakeKcal} kcal`}
+                </p>
+              </div>
+            </button>
+            <TileQuickButton
+              label="+ Repas"
+              tone="orange"
+              reducedMotion={Boolean(shouldReduceMotion)}
+              onClick={() => openSheet("barcode_meals")}
+            />
           </HomeMotionTile>
         )}
 
         {standardTiles.includes("body_blood") && (
           <HomeMotionTile
-            as="button"
-            onClick={() => openSheet("body_blood")}
+            as="div"
             spotlightColor="rgba(251, 113, 133, 0.18)"
             reducedMotion={Boolean(shouldReduceMotion)}
             onHoverChange={(h) => setHoveredTileId(h ? "body" : null)}
-            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-rose-400/45 ${
+            className={`${BENTO_TILE_BASE} hover:border-rose-400/45 ${
               oddTrailingTileId === "body_blood" ? "col-span-2 lg:col-span-1" : ""
             }`}
           >
-            <div className="flex w-full items-start justify-between gap-2">
-              <Tile3DSlot
-                kind="body"
-                size={50}
-                hovered={hoveredTileId === "body"}
-                fallback={<LiveTileIcon kind="body_blood" />}
-              />
-              <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-300 tabular-nums">
-                {latestBloodPanel ? `${latestBloodPanel.analysis.overallScore}/100` : `${photosCount} photos`}
-              </span>
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold text-slate-400">
-                {latestMeasurement?.waistCm ? "Tour de taille" : "Corps"}
-              </p>
-              <p className="font-display text-lg font-extrabold text-white tabular-nums">
-                {latestMeasurement?.waistCm
-                  ? `${formatDecimalFr(latestMeasurement.waistCm)} cm`
-                  : `IMC ${anthro.bmi}`}
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={() => openSheet("body_blood")}
+              aria-label="Voir le détail corps et bilans"
+              className="flex flex-1 flex-col items-start justify-between gap-3 text-left"
+            >
+              <div className="flex w-full items-start justify-between gap-2">
+                <TileProgressRing
+                  ratio={null}
+                  color="#fb7185"
+                  label="Corps"
+                  reducedMotion={Boolean(shouldReduceMotion)}
+                >
+                  <Tile3DSlot
+                    kind="body"
+                    size={50}
+                    hovered={hoveredTileId === "body"}
+                    fallback={<LiveTileIcon kind="body_blood" />}
+                  />
+                </TileProgressRing>
+                <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[11px] font-bold text-rose-300 tabular-nums">
+                  {latestBloodPanel ? `${latestBloodPanel.analysis.overallScore}/100` : `${photosCount} photos`}
+                </span>
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-300">
+                  {latestMeasurement?.waistCm ? "Tour de taille" : "Corps"}
+                </p>
+                <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
+                  {latestMeasurement?.waistCm
+                    ? `${formatDecimalFr(latestMeasurement.waistCm)} cm`
+                    : `IMC ${anthro.bmi}`}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {latestMeasurement?.dateKey
+                    ? `Dernière mesure : ${latestMeasurement.dateKey}`
+                    : "Ajoute tes mensurations"}
+                </p>
+              </div>
+            </button>
+            <TileQuickButton
+              label="+ Mesures"
+              tone="rose"
+              reducedMotion={Boolean(shouldReduceMotion)}
+              onClick={() => onNavigateTab("bodylab", "measurements")}
+            />
           </HomeMotionTile>
         )}
 
@@ -1887,7 +2169,7 @@ export function DashboardView({
             onClick={() => openSheet("micronutrients")}
             spotlightColor="rgba(167, 139, 250, 0.18)"
             reducedMotion={Boolean(shouldReduceMotion)}
-            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-violet-400/45 ${
+            className={`${BENTO_TILE_BASE} hover:border-violet-400/45 ${
               oddTrailingTileId === "micronutrients" ? "col-span-2 lg:col-span-1" : ""
             }`}
           >
@@ -1900,7 +2182,7 @@ export function DashboardView({
                 )}
               />
               <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
                   sodiumStatus === "exceeded"
                     ? "bg-rose-500/20 text-rose-300"
                     : sodiumStatus === "near_limit"
@@ -1916,8 +2198,8 @@ export function DashboardView({
               </span>
             </div>
             <div>
-              <p className="text-[11px] font-semibold text-slate-400">Micro</p>
-              <p className="font-display text-lg font-extrabold text-white tabular-nums">
+              <p className="text-xs font-semibold text-slate-300">Fibres &amp; micro</p>
+              <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
                 {Math.round(todayBalance.macros.fiberG)} / {anthro.targets.fiberG} g
               </p>
             </div>
@@ -1930,17 +2212,17 @@ export function DashboardView({
             onClick={() => openSheet("weekly_bank")}
             spotlightColor="rgba(52, 211, 153, 0.18)"
             reducedMotion={Boolean(shouldReduceMotion)}
-            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-emerald-400/45 ${
+            className={`${BENTO_TILE_BASE} hover:border-emerald-400/45 ${
               oddTrailingTileId === "weekly_bank" ? "col-span-2 lg:col-span-1" : ""
             }`}
           >
             <div className="flex w-full items-start justify-between gap-2">
               <LiveTileIcon kind="weekly_bank" />
-              <span className="text-[10px] font-bold text-slate-400">7 j</span>
+              <span className="text-[11px] font-bold text-slate-300">7 j</span>
             </div>
             <div>
-              <p className="text-[11px] font-semibold text-slate-400">Marge 7j</p>
-              <p className="font-display text-lg font-extrabold text-white tabular-nums">
+              <p className="text-xs font-semibold text-slate-300">Marge 7 jours</p>
+              <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
                 {weeklyBank.pleasureMarginKcal >= 0 ? "+" : ""}
                 {weeklyBank.pleasureMarginKcal} kcal
               </p>
@@ -1954,25 +2236,129 @@ export function DashboardView({
             onClick={() => openSheet("mindset_coach")}
             spotlightColor="rgba(251, 191, 36, 0.18)"
             reducedMotion={Boolean(shouldReduceMotion)}
-            className={`vp-card flex flex-col justify-between gap-2 rounded-3xl p-4 text-left hover:border-amber-400/45 ${
-              oddTrailingTileId === "mindset_coach" ? "col-span-2 lg:col-span-1" : ""
-            }`}
+            className="vp-card group relative col-span-2 flex items-center gap-4 rounded-3xl p-4 text-left hover:border-amber-400/45 lg:col-span-3"
           >
-            <div className="flex w-full items-start justify-between gap-2">
-              <LiveTileIcon kind="mindset_coach" />
-              <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
-                {lessonDoneToday ? "Lu ✓" : todayLesson.durationLabel}
-              </span>
+            <LiveTileIcon kind="mindset_coach" />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-amber-300">Déclic du jour</p>
+              <p className="truncate text-base font-bold text-white">{todayLesson.titleFr}</p>
             </div>
-            <div>
-              <p className="text-[11px] font-semibold text-slate-400">Déclic</p>
-              <p className="truncate text-sm font-bold text-white">
-                {todayLesson.titleFr}
-              </p>
-            </div>
+            <span className="shrink-0 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-300">
+              {lessonDoneToday ? "Lu ✓" : `${todayLesson.durationLabel} · Lire →`}
+            </span>
           </HomeMotionTile>
         )}
       </motion.div>
+      </div>
+
+      {/* RAIL DROIT ≥ 1440 px : Série, Coach IA & fil « Aujourd'hui » */}
+      <aside
+        data-testid="home-right-rail"
+        className="hidden min-[1440px]:sticky min-[1440px]:top-6 min-[1440px]:flex min-[1440px]:flex-col min-[1440px]:gap-4"
+      >
+        {onOpenStreak && (
+          <button
+            type="button"
+            onClick={() => {
+              triggerLightHaptic();
+              onOpenStreak();
+            }}
+            className="vp-card flex items-center gap-3 rounded-3xl border-orange-400/35 p-4 text-left transition hover:border-orange-300/60"
+          >
+            <span
+              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border ${
+                streakProtectedToday
+                  ? "border-orange-400/50 bg-orange-500/20 text-orange-300"
+                  : "border-slate-500/30 bg-slate-800/70 text-orange-300"
+              }`}
+            >
+              <Flame className={`h-6 w-6 ${streakProtectedToday ? "fill-current" : ""}`} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-slate-300">Ma série</p>
+              <p className="font-display text-2xl font-extrabold leading-tight text-white tabular-nums">
+                {streakDays} {streakDays <= 1 ? "jour" : "jours"}
+              </p>
+              <p className="text-xs text-slate-400">
+                {streakProtectedToday ? "Flamme du jour allumée 🔥" : "1 action avant minuit"}
+              </p>
+            </div>
+            <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => onNavigateTab("fw_ai")}
+          className="vp-card flex flex-col gap-3 rounded-3xl border-emerald-400/35 p-4 text-left transition hover:border-emerald-300/60"
+        >
+          <div className="flex items-center gap-2">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500 text-slate-950">
+              <Sparkles className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-extrabold text-white">Coach IA</p>
+              <p
+                className={`flex items-center gap-1 text-xs font-bold ${
+                  dailyGoalHealth.status === "on_track" ? "text-emerald-300" : "text-rose-300"
+                }`}
+              >
+                {dailyGoalHealth.status === "on_track" ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                )}
+                {dailyGoalHealth.status === "on_track" ? "En bonne voie" : "À surveiller"}
+              </p>
+            </div>
+          </div>
+          <p className="text-sm leading-relaxed text-slate-300">{dailyGoalHealth.reasonFr}</p>
+          <span className="text-xs font-bold text-emerald-300">Poser une question →</span>
+        </button>
+
+        <div className="vp-card rounded-3xl p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-extrabold text-white">Aujourd&apos;hui</p>
+            <span className="text-xs text-slate-400 tabular-nums">
+              {todayTimeline.length} {todayTimeline.length <= 1 ? "entrée" : "entrées"}
+            </span>
+          </div>
+          {todayTimeline.length === 0 ? (
+            <p className="mt-3 text-sm text-slate-400">
+              Rien encore aujourd&apos;hui — ton premier geste apparaîtra ici.
+            </p>
+          ) : (
+            <ol className="mt-3 space-y-2.5">
+              {todayTimeline.map((item) => (
+                <li key={item.id} className="flex items-start gap-2.5">
+                  <span className="mt-0.5 w-11 shrink-0 text-xs font-bold text-slate-400 tabular-nums">
+                    {item.timeHm}
+                  </span>
+                  <span
+                    className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                      item.kind === "meal"
+                        ? "bg-amber-400"
+                        : item.kind === "workout"
+                          ? "bg-emerald-400"
+                          : "bg-cyan-400"
+                    }`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-white">{item.titleFr}</p>
+                    <p className="text-xs text-slate-400">{item.detailFr}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+          {todayBalance.waterMl > 0 && (
+            <p className="mt-3 border-t border-slate-500/15 pt-2.5 text-xs text-sky-300">
+              💧 {todayBalance.waterMl.toLocaleString("fr-FR")} mL bus aujourd&apos;hui
+            </p>
+          )}
+        </div>
+      </aside>
+
 
       {/* SHEET 1 : Énergie & Graphique complet */}
       <DetailSheet
