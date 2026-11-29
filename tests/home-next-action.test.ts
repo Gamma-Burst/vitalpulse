@@ -52,6 +52,11 @@ describe("home-next-action", () => {
     expect(done.allGood).toBe(true);
     expect(done.kind).toBe("coach");
     expect(done.rewardFr).toBeNull();
+
+    const notOnTrack = computeNextBestAction({ ...base, coachOnTrack: false });
+    expect(notOnTrack.allGood).toBe(false);
+    expect(notOnTrack.kind).toBe("coach");
+    expect(notOnTrack.titleFr).not.toContain("bonne voie");
   });
 
   it("calcule la progression vers le poids cible en perte comme en prise", () => {

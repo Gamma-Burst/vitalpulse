@@ -12,6 +12,8 @@ export interface NextActionInput {
   isFastingNow: boolean;
   streakDays: number;
   streakProtectedToday: boolean;
+  /** Statut global du coach : on ne félicite que si les repères du jour sont en bonne voie */
+  coachOnTrack?: boolean;
 }
 
 export interface NextAction {
@@ -104,6 +106,16 @@ export function computeNextBestAction(input: NextActionInput): NextAction {
       titleFr: "Bois un verre d'eau",
       detailFr: "Le geste le plus simple pour valider ta journée.",
       ctaFr: "+250 mL",
+    };
+  }
+
+  if (input.coachOnTrack === false) {
+    return {
+      ...base,
+      kind: "coach",
+      titleFr: "Flamme validée, on complète la journée",
+      detailFr: "Ton coach te montre quel repère avancer ensuite (repas, protéines, pas).",
+      ctaFr: "Voir avec le Coach IA",
     };
   }
 

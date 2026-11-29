@@ -875,6 +875,7 @@ export function DashboardView({
     isFastingNow: !isDayOffToday && fastingLive?.mode === "fasting",
     streakDays,
     streakProtectedToday,
+    coachOnTrack: dailyGoalHealth.status === "on_track",
   });
 
   function runNextAction() {
