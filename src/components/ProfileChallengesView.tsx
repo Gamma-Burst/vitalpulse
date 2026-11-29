@@ -11,6 +11,7 @@ import {
   Moon,
   PlusCircle,
   RotateCcw,
+  Sparkles,
   Sun,
   Trash2,
   UserCheck,
@@ -20,8 +21,10 @@ import {
   AnthropometricReport,
   AthleticLevel,
   ChallengeMetric,
+  CoachPushPreferences,
   CustomChallenge,
   DailyEnergyBalance,
+  FastingConfig,
   MedicationReminder,
   PrimaryGoal,
   Sex,
@@ -39,7 +42,11 @@ import {
   requestFastingNotificationPermission,
   syncPushScheduleEverywhere,
 } from "@/lib/native-bridge";
-import { PushScheduleSpec } from "@/lib/push-schedule-engine";
+import {
+  pickLiveCoachPreviewTip,
+  PushScheduleSpec,
+  resolveCoachPushPreferences,
+} from "@/lib/push-schedule-engine";
 import { GOAL_METRIC_CATALOG, GoalEvaluationSnapshot } from "@/lib/goals-celebration-engine";
 import { DetailSheet } from "@/components/ui/DetailSheet";
 import { InfoTip } from "@/components/ui/InfoTip";
@@ -64,6 +71,8 @@ interface ProfileChallengesViewProps {
   challenges: CustomChallenge[];
   goalEvaluations?: Record<string, GoalEvaluationSnapshot>;
   pushScheduleSpec?: PushScheduleSpec | null;
+  streakSnapshot?: { currentStreak: number; isTodayProtected: boolean } | null;
+  fasting?: FastingConfig | null;
   onOpenGoalsModal?: () => void;
   onSaveProfile: (next: UserProfile) => void;
   onAddChallenge: (c: CustomChallenge) => void;
@@ -90,6 +99,8 @@ export function ProfileChallengesView({
   challenges,
   goalEvaluations = {},
   pushScheduleSpec = null,
+  streakSnapshot = null,
+  fasting = null,
   onOpenGoalsModal,
   onSaveProfile,
   onAddChallenge,
@@ -253,9 +264,41 @@ export function ProfileChallengesView({
     profileSheetOpen,
   ]);
 
-  // Web Push
+  // Web Push & Coach Push Intelligent
   const [pushStatus, setPushStatus] = useState<string | null>(null);
   const [pushSubscription, setPushSubscription] = useState<PushSubscription | null>(null);
+
+  const coachPrefs = resolveCoachPushPreferences(profile.coachPushPrefs);
+  const liveCoachTip = pickLiveCoachPreviewTip({
+    todayBalance,
+    anthro,
+    profile: {
+      ...profile,
+      dailyWaterGoalMl: form.dailyWaterGoalMl ?? profile.dailyWaterGoalMl,
+      dailyStepGoal: form.dailyStepGoal ?? profile.dailyStepGoal,
+      coachPushPrefs: coachPrefs,
+    },
+    fasting: fasting ?? { protocolId: "none", eatingWindowStartHm: "12:00" },
+    streak: streakSnapshot
+      ? {
+          currentStreak: streakSnapshot.currentStreak,
+          completedToday: streakSnapshot.isTodayProtected,
+        }
+      : null,
+    todayKey: todayBalance.dateKey,
+  });
+
+  function updateCoachPushPrefs(patch: Partial<CoachPushPreferences>) {
+    const nextPrefs: CoachPushPreferences = { ...coachPrefs, ...patch };
+    const nextProfile: UserProfile = { ...profile, coachPushPrefs: nextPrefs };
+    setForm((prev) => ({ ...prev, coachPushPrefs: nextPrefs }));
+    onSaveProfile(nextProfile);
+    setPushStatus(
+      nextPrefs.enabled
+        ? "Préférences du Coach Push enregistrées et synchronisées."
+        : "Coach Push mis en pause sur vos appareils."
+    );
+  }
 
   // Nouveau challenge personnalisé
   const [chTitle, setChTitle] = useState("");
@@ -356,20 +399,20 @@ export function ProfileChallengesView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           subscription: pushSubscription?.toJSON?.(),
-          title: "FolloWeight · Rappel Challenge",
-          body: `Encore ${Math.max(0, form.dailyStepGoal - todayBalance.rawSteps)} pas ou 2 min d'exercice pour valider votre objectif du jour !`,
+          title: liveCoachTip.title,
+          body: liveCoachTip.body,
           url: "/",
         }),
       });
       const json = await res.json();
       if (json.sent > 0) {
-        setPushStatus("Notification Push réelle envoyée avec succès via VAPID !");
+        setPushStatus("Conseil Push réel envoyé avec succès via VAPID !");
       } else if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        new Notification("FolloWeight · Rappel Challenge", {
-          body: `Objectif du jour : ${todayBalance.rawSteps} / ${form.dailyStepGoal} pas.`,
+        new Notification(liveCoachTip.title, {
+          body: liveCoachTip.body,
           icon: "/icons/icon-192.png?v=3",
         });
-        setPushStatus("Notification locale affichée sur cet appareil.");
+        setPushStatus("Conseil Push local affiché sur cet appareil.");
       } else {
         setPushStatus(json.message || "Activez d'abord les notifications Push ci-dessus.");
       }
@@ -1227,8 +1270,103 @@ export function ProfileChallengesView({
               onClick={() => void handleSendTestPush()}
               className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium border border-slate-700"
             >
-              Tester rappel Push maintenant
+              Tester un conseil Push
             </button>
+          </div>
+        </div>
+
+        {/* Coach Push Intelligent : conseils chiffrés sur quotas */}
+        <div className="rounded-2xl border border-emerald-500/25 bg-slate-900/75 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-sm font-bold text-white">
+                <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>Coach Push Intelligent · Conseils chiffrés sur vos quotas</span>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Rappels automatiques avec vos vrais chiffres (eau, pas, repas/protéines, flamme) quand un objectif n&apos;est pas encore atteint.
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-pressed={coachPrefs.enabled}
+              onClick={() => updateCoachPushPrefs({ enabled: !coachPrefs.enabled })}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                coachPrefs.enabled
+                  ? "bg-emerald-500/20 border-emerald-400/50 text-emerald-300"
+                  : "bg-slate-800 border-slate-700 text-slate-400"
+              }`}
+            >
+              {coachPrefs.enabled ? "Actif" : "En pause"}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {[
+              {
+                key: "hydration" as const,
+                label: "💧 Eau",
+                hours: "11h · 15h30 · 18h30",
+                active: coachPrefs.hydration,
+              },
+              {
+                key: "steps" as const,
+                label: "👟 Pas",
+                hours: "17h30",
+                active: coachPrefs.steps,
+              },
+              {
+                key: "mealsProtein" as const,
+                label: "🍽️ Repas & protéines",
+                hours: "13h30 · 19h",
+                active: coachPrefs.mealsProtein,
+              },
+              {
+                key: "streak" as const,
+                label: "🔥 Flamme",
+                hours: "20h30",
+                active: coachPrefs.streak,
+              },
+            ].map((item) => {
+              const isOn = coachPrefs.enabled && item.active;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  disabled={!coachPrefs.enabled}
+                  aria-pressed={isOn}
+                  onClick={() => updateCoachPushPrefs({ [item.key]: !item.active })}
+                  className={`text-left rounded-xl px-3 py-2 border transition-colors disabled:opacity-50 ${
+                    isOn
+                      ? "bg-emerald-500/10 border-emerald-400/40 text-white"
+                      : "bg-slate-950/60 border-slate-800 text-slate-400"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1 text-xs font-semibold">
+                    <span className="truncate">{item.label}</span>
+                    <span
+                      className={`text-[10px] font-bold ${
+                        isOn ? "text-emerald-300" : "text-slate-500"
+                      }`}
+                    >
+                      {isOn ? "ON" : "OFF"}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">{item.hours}</div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 space-y-1">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+              <span className="font-semibold uppercase tracking-wide text-emerald-300">
+                Prochain conseil Push personnalisé
+              </span>
+              <span className="font-mono text-slate-400">{liveCoachTip.reminderTime}</span>
+            </div>
+            <div className="text-xs font-bold text-white">{liveCoachTip.title}</div>
+            <p className="text-xs text-slate-300 leading-relaxed">{liveCoachTip.body}</p>
           </div>
         </div>
 

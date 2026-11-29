@@ -195,6 +195,17 @@ export function sanitizeUserProfile(raw?: Partial<UserProfile>): UserProfile {
     }
   }
 
+  if (raw?.coachPushPrefs && typeof raw.coachPushPrefs === "object") {
+    const cp = raw.coachPushPrefs;
+    base.coachPushPrefs = {
+      enabled: cp.enabled !== false,
+      hydration: cp.hydration !== false,
+      steps: cp.steps !== false,
+      mealsProtein: cp.mealsProtein !== false,
+      streak: cp.streak !== false,
+    };
+  }
+
   return base;
 }
 

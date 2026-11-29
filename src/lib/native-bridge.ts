@@ -426,6 +426,8 @@ export async function syncNativeAndroidScheduledNotifications(
       }
     }
 
+    const nowLocal = new Date();
+    const nowMin = nowLocal.getHours() * 60 + nowLocal.getMinutes();
     const activeReminders = spec.reminders.slice(0, 40);
     for (let i = 0; i < activeReminders.length; i += 1) {
       const rem = activeReminders[i];
@@ -434,10 +436,21 @@ export async function syncNativeAndroidScheduledNotifications(
       if (isMinuteInQuietHours(remMin, spec.quietHours.start, spec.quietHours.end)) {
         continue;
       }
+      const isCoachOrStreak =
+        rem.category?.startsWith("coach_") || rem.category === "streak";
+      if (rem.completedToday && isCoachOrStreak && nowMin < remMin) {
+        continue;
+      }
+      const title = rem.customTitle || `🎯 Rappel objectif · ${rem.title}`;
+      const body =
+        (rem.completedToday ? rem.fallbackBody : rem.customBody) ||
+        rem.fallbackBody ||
+        `Cap du jour : ${rem.targetValue} ${rem.unit}.`.trim();
+
       notifications.push({
         id: 1010 + i,
-        title: `🎯 Rappel objectif · ${rem.title}`,
-        body: `Cap du jour : ${rem.targetValue} ${rem.unit}.`.trim(),
+        title,
+        body,
         channelId,
         schedule: {
           on: { hour: Math.floor(remMin / 60), minute: remMin % 60 },

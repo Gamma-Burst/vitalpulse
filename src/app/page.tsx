@@ -65,6 +65,7 @@ import {
 } from "@/lib/native-bridge";
 import {
   buildPushScheduleSpecFromState,
+  evaluateDueScheduledNotifications,
   PushScheduleSpec,
 } from "@/lib/push-schedule-engine";
 import {
@@ -770,9 +771,11 @@ export default function VitalPulseApp() {
             completedToday: streakReconciliation.snapshot.isTodayProtected,
           }
         : undefined,
+      todayBalance,
+      anthro,
       todayKey,
     });
-  }, [state, goalReconciliation?.evaluationsById, streakReconciliation, todayKey]);
+  }, [state, goalReconciliation?.evaluationsById, streakReconciliation, todayBalance, anthro, todayKey]);
 
   const lastSyncedSpecJsonRef = useRef<string>("");
   useEffect(() => {
@@ -784,6 +787,68 @@ export default function VitalPulseApp() {
       void syncPushScheduleEverywhere(pushScheduleSpec, { promptPermission: false });
     }, 800);
     return () => window.clearTimeout(timer);
+  }, [pushScheduleSpec]);
+
+  // Rattrapage Coach Push local (quand l'app est ouverte ou revient au premier plan)
+  useEffect(() => {
+    if (!pushScheduleSpec || typeof window === "undefined") return;
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+
+    const runLocalCoachCatchup = async () => {
+      try {
+        const storageKey = "fw_local_coach_fired_v1";
+        let firedKeys: string[] = [];
+        try {
+          const parsed = JSON.parse(localStorage.getItem(storageKey) || "[]");
+          if (Array.isArray(parsed)) firedKeys = parsed.filter((k) => typeof k === "string");
+        } catch {
+          firedKeys = [];
+        }
+
+        const timezone =
+          Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Brussels";
+        const dueList = evaluateDueScheduledNotifications({
+          nowMs: Date.now(),
+          timezone,
+          spec: pushScheduleSpec,
+          firedKeys,
+        }).filter((d) => d.key.startsWith("rem:coach-") || d.key.startsWith("rem:streak-daily-guard:"));
+
+        if (dueList.length === 0) return;
+
+        const nextFired = [...firedKeys];
+        for (const item of dueList) {
+          await sendFastingTransitionAlert({
+            key: item.key,
+            title: item.title,
+            body: item.body,
+          });
+          nextFired.push(item.key);
+        }
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(nextFired.slice(-60)));
+        } catch {
+          // noop
+        }
+      } catch {
+        // Silencieux : ne jamais bloquer l'app
+      }
+    };
+
+    void runLocalCoachCatchup();
+    const timer = window.setInterval(() => {
+      void runLocalCoachCatchup();
+    }, 5 * 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        void runLocalCoachCatchup();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [pushScheduleSpec]);
 
   const lastHcSyncMsRef = useRef<number>(0);
@@ -2150,6 +2215,8 @@ export default function VitalPulseApp() {
                 challenges={state.challenges}
                 goalEvaluations={goalReconciliation?.evaluationsById}
                 pushScheduleSpec={pushScheduleSpec}
+                streakSnapshot={streakReconciliation?.snapshot ?? null}
+                fasting={state.fasting}
                 onOpenGoalsModal={() => setGoalsModalOpen(true)}
                 theme={theme}
                 onChangeTheme={setTheme}

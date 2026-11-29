@@ -14,8 +14,16 @@ import { evaluateDueScheduledNotifications } from "@/lib/push-schedule-engine";
 
 export const runtime = "nodejs";
 
+function safeMatchesToken(candidate: string, expected: string): boolean {
+  if (!candidate || !expected) return false;
+  const a = Buffer.from(candidate, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 function isAuthorizedCronRequest(req: NextRequest): boolean {
-  const expected = getPushCronGateToken();
+  const expectedGate = getPushCronGateToken();
+  const expectedCronSecret = process.env.CRON_SECRET?.trim() || "";
   const headerToken = req.headers.get("x-fw-cron-gate")?.trim() || "";
   const authHeader = req.headers.get("authorization")?.trim() || "";
   const bearerToken = authHeader.toLowerCase().startsWith("bearer ")
@@ -24,9 +32,9 @@ function isAuthorizedCronRequest(req: NextRequest): boolean {
   const candidate = headerToken || bearerToken;
   if (!candidate) return false;
 
-  const a = Buffer.from(candidate, "utf8");
-  const b = Buffer.from(expected, "utf8");
-  return a.length === b.length && timingSafeEqual(a, b);
+  if (safeMatchesToken(candidate, expectedGate)) return true;
+  if (expectedCronSecret && safeMatchesToken(candidate, expectedCronSecret)) return true;
+  return false;
 }
 
 async function runCronDispatch(req: NextRequest): Promise<NextResponse> {

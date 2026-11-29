@@ -1,0 +1,32 @@
+name: Push Coach Cron
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  dispatch-coach-push:
+    name: Dispatch due Coach Push notifications
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check cron gate secret
+        id: check
+        env:
+          FW_PUSH_CRON_GATE: ${{ secrets.FW_PUSH_CRON_GATE }}
+        run: |
+          if [ -z "$FW_PUSH_CRON_GATE" ]; then
+            echo "has_secret=false" >> "$GITHUB_OUTPUT"
+            echo "Notice: Secret FW_PUSH_CRON_GATE non configuré dans GitHub Actions. Appel ignoré sans erreur."
+          else
+            echo "has_secret=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Call /api/push/cron
+        if: steps.check.outputs.has_secret == 'true'
+        env:
+          FW_PUSH_CRON_GATE: ${{ secrets.FW_PUSH_CRON_GATE }}
+        run: |
+          resp="$(curl -fsS -H "x-fw-cron-gate: ${FW_PUSH_CRON_GATE}" "https://followeight.com/api/push/cron")"
+          echo "$resp"
+          node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$resp"

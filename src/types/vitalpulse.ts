@@ -148,6 +148,14 @@ export interface QuietHours {
   end: string; // HH:mm
 }
 
+export interface CoachPushPreferences {
+  enabled: boolean;
+  hydration: boolean;
+  steps: boolean;
+  mealsProtein: boolean;
+  streak: boolean;
+}
+
 export interface UserProfile {
   name: string;
   age: number;
@@ -172,6 +180,7 @@ export interface UserProfile {
   dailyCalorieGoalOverride?: number; // Cible calorique personnalisée optionnelle (kcal/j)
   specialMode: SpecialMode;
   quietHours: QuietHours;
+  coachPushPrefs?: CoachPushPreferences;
   isDemoProfile?: boolean;
   onboardingCompleted?: boolean;
   preferredFasting?: FastingProtocolId;
