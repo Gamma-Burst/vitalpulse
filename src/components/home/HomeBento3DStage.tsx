@@ -9,7 +9,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
@@ -96,6 +95,7 @@ export function Home3DRegistryProvider({
   paused?: boolean;
   reducedMotion?: boolean;
 }) {
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const slotsRef = useRef<Map<string, SlotState>>(new Map());
   const sceneEntriesRef = useRef<Map<string, CachedSceneEntry>>(new Map());
@@ -212,10 +212,13 @@ export function Home3DRegistryProvider({
     []
   );
 
-  // Boucle unique Multi-View WebGL (setViewport + setScissor) sur 1 seul contexte GPU
+  // Architecture 0 ms au scroll :
+  // 1 seul canvas WebGL `absolute inset-0` à l'intérieur du conteneur défilant (stageRef),
+  // déplacé en parfaite synchronisation avec les tuiles sur le thread compositor.
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!mounted || !canvas || reducedMotion) return;
+    const stageEl = stageRef.current;
+    if (!mounted || !canvas || !stageEl || reducedMotion) return;
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -240,22 +243,31 @@ export function Home3DRegistryProvider({
     let lastH = 0;
     let lastDpr = 0;
     const syncSize = () => {
-      const cRect = canvas.getBoundingClientRect();
-      const cw = Math.max(1, Math.round(cRect.width || window.innerWidth));
-      const ch = Math.max(1, Math.round(cRect.height || window.innerHeight));
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      if (cw !== lastW || ch !== lastH || dpr !== lastDpr) {
+      const sRect = stageEl.getBoundingClientRect();
+      const cw = Math.max(1, Math.round(stageEl.clientWidth || sRect.width || 1));
+      const ch = Math.max(1, Math.round(stageEl.clientHeight || sRect.height || 1));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2, 3072 / Math.max(1, ch));
+      if (cw !== lastW || ch !== lastH || Math.abs(dpr - lastDpr) > 0.01) {
         lastW = cw;
         lastH = ch;
         lastDpr = dpr;
         renderer.setPixelRatio(dpr);
         renderer.setSize(cw, ch, false);
       }
+      const cRect = canvas.getBoundingClientRect();
       return cRect.width > 0 && cRect.height > 0
         ? cRect
-        : { left: 0, top: 0, right: cw, bottom: ch, width: cw, height: ch };
+        : { left: sRect.left, top: sRect.top, right: sRect.left + cw, bottom: sRect.top + ch, width: cw, height: ch };
     };
     syncSize();
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(() => {
+        syncSize();
+      });
+      resizeObserver.observe(stageEl);
+    }
     window.addEventListener("resize", syncSize, { passive: true });
 
     let rafId = 0;
@@ -274,18 +286,6 @@ export function Home3DRegistryProvider({
       }
 
       const canvasRect = syncSize();
-      const topClipEl = document.querySelector<HTMLElement>('[data-home-clip="top"]');
-      const bottomClipEl = document.querySelector<HTMLElement>('[data-home-clip="bottom"]');
-      const topClipRect = topClipEl?.getBoundingClientRect();
-      const bottomClipRect = bottomClipEl?.getBoundingClientRect();
-      const minVisibleTop =
-        topClipRect && topClipRect.height > 0 && topClipRect.bottom > canvasRect.top
-          ? Math.max(canvasRect.top, topClipRect.bottom)
-          : canvasRect.top;
-      const maxVisibleBottom =
-        bottomClipRect && bottomClipRect.height > 0 && bottomClipRect.top < canvasRect.bottom
-          ? Math.min(canvasRect.bottom, bottomClipRect.top)
-          : canvasRect.bottom;
 
       renderer.setScissorTest(false);
       renderer.clear();
@@ -301,12 +301,10 @@ export function Home3DRegistryProvider({
         const vp = computeMultiViewSlotRect(
           rect,
           canvasRect,
-          minVisibleTop,
-          maxVisibleBottom
+          canvasRect.top,
+          canvasRect.bottom
         );
-        if (!vp.visible) {
-          continue;
-        }
+        if (!vp.visible) continue;
 
         const spec = HOME_TILE_3D_MANIFEST[slot.kind];
         const hoverMult = slot.hovered ? 2.15 : 1.0;
@@ -344,6 +342,7 @@ export function Home3DRegistryProvider({
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      if (resizeObserver) resizeObserver.disconnect();
       window.removeEventListener("resize", syncSize);
       for (const entry of entriesMap.values()) {
         disposeGroupResources(entry.pivot);
@@ -357,31 +356,27 @@ export function Home3DRegistryProvider({
     () => ({
       registerSlot,
       updateSlot,
-      stageActive: webglReady && !reducedMotion,
+      stageActive: mounted && webglReady && !reducedMotion,
     }),
-    [registerSlot, updateSlot, webglReady, reducedMotion]
+    [registerSlot, updateSlot, mounted, webglReady, reducedMotion]
   );
 
-  const overlayCanvas =
-    mounted && webglReady && !reducedMotion
-      ? createPortal(
+  return (
+    <Home3DRegistryContext.Provider value={ctxValue}>
+      <div ref={stageRef} className="relative">
+        {children}
+        {mounted && webglReady && !reducedMotion && (
           <canvas
             ref={canvasRef}
             data-testid="home-bento-3d-canvas"
             aria-hidden="true"
             style={{ width: "100%", height: "100%", display: "block" }}
-            className={`pointer-events-none fixed inset-0 z-[15] block h-full w-full transition-opacity duration-150 ${
+            className={`pointer-events-none absolute inset-0 z-[15] block h-full w-full transition-opacity duration-150 ${
               paused ? "opacity-0" : "opacity-100"
             }`}
-          />,
-          document.body
-        )
-      : null;
-
-  return (
-    <Home3DRegistryContext.Provider value={ctxValue}>
-      {children}
-      {overlayCanvas}
+          />
+        )}
+      </div>
     </Home3DRegistryContext.Provider>
   );
 }

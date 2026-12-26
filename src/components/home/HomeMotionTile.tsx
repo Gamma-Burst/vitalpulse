@@ -119,7 +119,9 @@ export function HomeMotionTile({
         onPointerMove={handlePointerMove}
         onPointerEnter={handlePointerEnter}
         onPointerLeave={handlePointerLeave}
-        className={`group relative overflow-hidden ${className}`}
+        className={`group relative overflow-hidden ${
+          reducedMotion ? "" : "transition-transform duration-150 active:scale-[0.985]"
+        } ${className}`}
       >
         {spotlightOverlay}
         {children}
@@ -136,7 +138,9 @@ export function HomeMotionTile({
       onPointerMove={handlePointerMove}
       onPointerEnter={handlePointerEnter}
       onPointerLeave={handlePointerLeave}
-      className={`group relative overflow-hidden ${className}`}
+      className={`group relative overflow-hidden ${
+        reducedMotion ? "" : "transition-transform duration-150 active:scale-[0.985]"
+      } ${className}`}
     >
       {spotlightOverlay}
       {children}

@@ -7,6 +7,8 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Home3DRegistryProvider, Tile3DSlot } from "@/components/home/HomeBento3DStage";
 import { HomeMotionTile } from "@/components/home/HomeMotionTile";
 import { TileProgressRing } from "@/components/home/TileProgressRing";
+import { DailyMomentumStrip } from "@/components/home/DailyMomentumStrip";
+import { computeDailyMomentumSummary } from "@/lib/home-momentum";
 import { computeNextBestAction, computeWeightGoalProgress } from "@/lib/home-next-action";
 
 const HeroWebGLAurora = dynamic(
@@ -74,6 +76,7 @@ import { FoodAutocompleteBar } from "@/components/ui/FoodAutocompleteBar";
 import {
   AnimatedNumber,
   CelebrationBurst,
+  FloatingDeltaBadge,
   SPRING_GENTLE,
   SPRING_PILL,
   SPRING_SNAPPY,
@@ -879,6 +882,19 @@ export function DashboardView({
     coachOnTrack: dailyGoalHealth.status === "on_track",
   });
 
+  const momentumSummary = computeDailyMomentumSummary({
+    waterMl: todayBalance.waterMl,
+    waterTargetMl: anthro.targets.waterMl,
+    rawSteps: todayBalance.rawSteps,
+    stepGoal: profile.dailyStepGoal,
+    mealsCount: todayBalance.mealsCount,
+    proteinG: todayBalance.macros.proteinG,
+    proteinTargetG: anthro.targets.proteinG,
+    fastingActive: !isDayOffToday && Boolean(fasting && fasting.protocolId !== "none"),
+    fastingProgress: fastingLive?.progress ?? 0,
+    streakProtectedToday,
+  });
+
   function runNextAction() {
     triggerLightHaptic();
     switch (nextAction.kind) {
@@ -1103,13 +1119,20 @@ export function DashboardView({
                     triggerLightHaptic();
                     onUpdateProfilePatch({ homePriority: opt.id });
                   }}
-                  className={`rounded-full px-2.5 py-1 transition ${
+                  className={`relative rounded-full px-2.5 py-1 transition ${
                     homePriority === opt.id
-                      ? "bg-emerald-500 text-slate-950"
+                      ? "text-slate-950"
                       : "text-slate-300 hover:text-white"
                   }`}
                 >
-                  {opt.label}
+                  {homePriority === opt.id && (
+                    <motion.span
+                      layoutId="home-priority-pill"
+                      transition={SPRING_PILL}
+                      className="absolute inset-0 rounded-full bg-emerald-500"
+                    />
+                  )}
+                  <span className="relative z-10">{opt.label}</span>
                 </button>
               ))}
             </div>
@@ -1161,7 +1184,7 @@ export function DashboardView({
             whileTap={shouldReduceMotion ? undefined : { scale: 0.95 }}
             transition={SPRING_SNAPPY}
             onClick={runNextAction}
-            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-5 text-sm font-extrabold text-slate-950 shadow-md shadow-emerald-500/25 hover:bg-emerald-400 sm:w-auto"
+            className="vp-shimmer-btn inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-5 text-sm font-extrabold text-slate-950 shadow-md shadow-emerald-500/25 hover:bg-emerald-400 sm:w-auto"
           >
             {nextAction.kind === "water" ? (
               <Droplets className="h-4 w-4" />
@@ -1179,12 +1202,28 @@ export function DashboardView({
         </div>
       </section>
 
+      {/* #0.5 RYTHME DU JOUR (Score bienveillant 4 piliers) */}
+      <DailyMomentumStrip
+        summary={momentumSummary}
+        reducedMotion={Boolean(shouldReduceMotion)}
+        onSelectPillar={(pillarId) => {
+          if (pillarId === "hydration") openSheet("hydration");
+          else if (pillarId === "steps") openSheet("steps_watch");
+          else if (pillarId === "meals") openSheet("energy");
+          else if (onNavigateFasting) onNavigateFasting();
+          else onNavigateTab("fasting");
+        }}
+      />
+
       {/* #1 HERO ADAPTATIF SELON PRIORITÉ CHOISIE (Poids / Nutrition / Activité) */}
+      <AnimatePresence mode="wait" initial={false}>
       {homePriority === "weight" && (
         <motion.section
-          initial={shouldReduceMotion ? undefined : { opacity: 0, y: 8 }}
+          key="hero-weight"
+          initial={shouldReduceMotion ? undefined : { opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2 }}
+          exit={shouldReduceMotion ? undefined : { opacity: 0, y: -4 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           className="vp-card-accent relative overflow-hidden rounded-3xl p-4 sm:p-5 space-y-4"
         >
           <HeroWebGLAurora
@@ -1273,9 +1312,11 @@ export function DashboardView({
 
       {homePriority === "activity" && (
         <motion.section
-          initial={shouldReduceMotion ? undefined : { opacity: 0, y: 8 }}
+          key="hero-activity"
+          initial={shouldReduceMotion ? undefined : { opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2 }}
+          exit={shouldReduceMotion ? undefined : { opacity: 0, y: -4 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           className="vp-card-accent relative overflow-hidden rounded-3xl p-4 sm:p-5 space-y-4"
         >
           <HeroWebGLAurora
@@ -1339,9 +1380,11 @@ export function DashboardView({
 
       {homePriority === "nutrition" && (
       <motion.section
-        initial={shouldReduceMotion ? undefined : { opacity: 0, y: 8 }}
+        key="hero-nutrition"
+        initial={shouldReduceMotion ? undefined : { opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.25 }}
+        exit={shouldReduceMotion ? undefined : { opacity: 0, y: -4 }}
+        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       >
         <button
           type="button"
@@ -1457,6 +1500,7 @@ export function DashboardView({
         </button>
       </motion.section>
       )}
+      </AnimatePresence>
 
       {/* #3 BANDEAU JEÛNE COMPACT (1 ligne · Journée Off ou chrono en direct) */}
       {showFastingBanner && !hasFastingTile && isDayOffToday && (
@@ -1870,6 +1914,7 @@ export function DashboardView({
             }`}
           >
             <CelebrationBurst triggerKey={waterSplashTick} variant="water" />
+            <FloatingDeltaBadge triggerKey={waterSplashTick} label="+250 mL" tone="sky" />
             <button
               type="button"
               onClick={() => openSheet("hydration")}

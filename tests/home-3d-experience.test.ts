@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   computeMultiViewSlotRect,
+  computeSlotCanvasPixelSize,
   computeTileTiltAngles,
   HOME_TILE_3D_MANIFEST,
   resolveHeroAuroraPalette,
@@ -82,5 +83,12 @@ describe("Home 3D Tripo GLBs, GSAP Tilt & WebGL Aurora Helpers", () => {
     expect(clipped.y).toBe(250);
     expect(clipped.scissorY).toBe(250);
     expect(clipped.scissorH).toBe(20);
+  });
+
+  it("borne la résolution physique des canvas 3D natifs entre 64 et 256 px selon le DPR", () => {
+    expect(computeSlotCanvasPixelSize(50, 1)).toBe(64);
+    expect(computeSlotCanvasPixelSize(50, 2)).toBe(100);
+    expect(computeSlotCanvasPixelSize(50, 3)).toBe(100); // DPR plafonné à 2
+    expect(computeSlotCanvasPixelSize(180, 2)).toBe(256); // plafond 256 px
   });
 });

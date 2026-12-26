@@ -270,3 +270,64 @@ export function CelebrationBurst({
     </AnimatePresence>
   );
 }
+
+export type FloatingDeltaTone = "sky" | "emerald" | "amber";
+
+const FLOATING_DELTA_CLASSES: Record<FloatingDeltaTone, string> = {
+  sky: "border-sky-300/60 bg-sky-500/25 text-sky-100 shadow-sky-500/25",
+  emerald: "border-emerald-300/60 bg-emerald-500/25 text-emerald-100 shadow-emerald-500/25",
+  amber: "border-amber-300/60 bg-amber-500/25 text-amber-100 shadow-amber-500/25",
+};
+
+export interface FloatingDeltaBadgeProps {
+  triggerKey: number;
+  label: string;
+  tone?: FloatingDeltaTone;
+  className?: string;
+}
+
+/**
+ * Pilule flottante (+250 mL, +15 💎) qui jaillit brièvement vers le haut lors d'une action rapide.
+ * 100 % GPU (transform + opacity), désactivée si prefers-reduced-motion.
+ */
+export function FloatingDeltaBadge({
+  triggerKey,
+  label,
+  tone = "emerald",
+  className = "",
+}: FloatingDeltaBadgeProps) {
+  const shouldReduceMotion = useReducedMotion();
+  const [activeKey, setActiveKey] = useState(0);
+
+  useEffect(() => {
+    if (triggerKey <= 0 || shouldReduceMotion) {
+      setActiveKey(0);
+      return;
+    }
+    setActiveKey(triggerKey);
+    const timer = window.setTimeout(() => setActiveKey(0), 720);
+    return () => window.clearTimeout(timer);
+  }, [triggerKey, shouldReduceMotion]);
+
+  if (triggerKey <= 0 || shouldReduceMotion) {
+    return null;
+  }
+
+  return (
+    <AnimatePresence>
+      {activeKey > 0 && (
+        <motion.span
+          key={activeKey}
+          aria-hidden="true"
+          initial={{ opacity: 0, y: 8, scale: 0.85 }}
+          animate={{ opacity: [0, 1, 1, 0], y: [8, -10, -24, -34], scale: [0.85, 1.06, 1, 0.94] }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.68, ease: [0.22, 1, 0.36, 1] }}
+          className={`pointer-events-none absolute right-3 top-3 z-20 inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold tabular-nums shadow-lg backdrop-blur-sm ${FLOATING_DELTA_CLASSES[tone]} ${className}`}
+        >
+          {label}
+        </motion.span>
+      )}
+    </AnimatePresence>
+  );
+}

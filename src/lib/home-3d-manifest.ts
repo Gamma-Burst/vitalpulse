@@ -242,3 +242,13 @@ export function computeMultiViewSlotRect(
 
   return { x, y, w, h, scissorY, scissorH, visible: true };
 }
+
+/**
+ * Calcule la résolution physique (px) d'un canvas de tuile 3D native à partir de sa taille CSS
+ * et du DPR écran, bornée entre 64 px et 256 px pour garder une netteté Retina sans surcoût GPU.
+ */
+export function computeSlotCanvasPixelSize(cssSize: number, dpr: number): number {
+  const safeCss = Number.isFinite(cssSize) && cssSize > 0 ? cssSize : 50;
+  const safeDpr = Number.isFinite(dpr) && dpr > 0 ? Math.min(2, dpr) : 1;
+  return Math.max(64, Math.min(256, Math.round(safeCss * safeDpr)));
+}

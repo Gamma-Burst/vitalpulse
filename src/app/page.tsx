@@ -1537,14 +1537,21 @@ export default function VitalPulseApp() {
                         triggerLightHaptic();
                         navigateToTab(t.id);
                       }}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition ${
+                      className={`relative overflow-hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition ${
                         active
-                          ? "bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-400/35"
+                          ? "text-emerald-300 font-bold"
                           : "text-slate-400 hover:bg-slate-500/10 hover:text-slate-200"
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5 shrink-0" />
-                      <span>{t.label}</span>
+                      {active && (
+                        <motion.span
+                          layoutId="desktop-secondary-nav-pill"
+                          transition={SPRING_PILL}
+                          className="absolute inset-0 rounded-xl bg-emerald-500/20 border border-emerald-400/35"
+                        />
+                      )}
+                      <Icon className="relative z-10 w-3.5 h-3.5 shrink-0" />
+                      <span className="relative z-10">{t.label}</span>
                     </button>
                   );
                 })}
@@ -1558,7 +1565,7 @@ export default function VitalPulseApp() {
                   triggerLightHaptic();
                   setQuickActionsOpen(true);
                 }}
-                className="w-full flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-2.5 text-sm font-extrabold text-slate-950 shadow-md shadow-emerald-500/20 hover:bg-emerald-400"
+                className="vp-shimmer-btn w-full flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-2.5 text-sm font-extrabold text-slate-950 shadow-md shadow-emerald-500/20 hover:bg-emerald-400"
               >
                 <Plus className="h-4 w-4" />
                 Action rapide
