@@ -127,11 +127,30 @@ export function HeroWebGLAurora({
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     renderer.domElement.style.display = "block";
-    host.innerHTML = "";
-    host.appendChild(renderer.domElement);
+    host.replaceChildren(renderer.domElement);
 
     const ro = new ResizeObserver(syncSize);
     ro.observe(host);
+
+    let isVisible = true;
+    const onContentVis = (ev: Event) => {
+      const skipped = (ev as Event & { skipped?: boolean }).skipped;
+      if (typeof skipped === "boolean") isVisible = !skipped;
+    };
+    host.addEventListener("contentvisibilityautostatechange", onContentVis);
+
+    let io: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      io = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            isVisible = entry.isIntersecting;
+          }
+        },
+        { rootMargin: "160px" }
+      );
+      io.observe(host);
+    }
 
     const themeObs = new MutationObserver(() => {
       const lightNow =
@@ -151,7 +170,7 @@ export function HeroWebGLAurora({
     let lastDraw = 0;
     const renderLoop = (now: number) => {
       rafId = window.requestAnimationFrame(renderLoop);
-      if (document.hidden || now - lastDraw < 32) return; // ~30 fps économe
+      if (document.hidden || !isVisible || now - lastDraw < 32) return; // ~30 fps économe
       lastDraw = now;
       uniforms.uTime.value = now * 0.001;
       renderer.render(scene, camera);
@@ -161,6 +180,8 @@ export function HeroWebGLAurora({
     return () => {
       window.cancelAnimationFrame(rafId);
       ro.disconnect();
+      host.removeEventListener("contentvisibilityautostatechange", onContentVis);
+      io?.disconnect();
       themeObs.disconnect();
       geo.dispose();
       mat.dispose();
@@ -187,6 +208,7 @@ export function HeroWebGLAurora({
     <div
       ref={hostRef}
       aria-hidden="true"
+      style={{ contentVisibility: "auto" }}
       className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-3xl"
     />
   );

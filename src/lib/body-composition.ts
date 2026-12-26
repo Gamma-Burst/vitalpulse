@@ -128,7 +128,7 @@ export function computeBodyComposition(params: {
   weights?: WeightEntry[];
 }): BodyCompositionSummary {
   const { profile, measurements, weights = [] } = params;
-  const sorted = [...measurements].sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  const sorted = measurements.toSorted((a, b) => a.dateKey.localeCompare(b.dateKey));
   const first = sorted[0];
   const latest = sorted[sorted.length - 1];
 
@@ -136,7 +136,7 @@ export function computeBodyComposition(params: {
   const neckCm = latest?.neckCm;
   const hipsCm = latest?.hipsCm;
 
-  const sortedWeights = [...weights].sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  const sortedWeights = weights.toSorted((a, b) => a.dateKey.localeCompare(b.dateKey));
   const currentWeight = latest?.weightKg ?? sortedWeights[sortedWeights.length - 1]?.weightKg ?? profile.weightKg;
   const startWeight = first?.weightKg ?? sortedWeights[0]?.weightKg ?? currentWeight;
 
@@ -253,7 +253,7 @@ export function buildNormalizedBase100Series(
   measurements: BodyMeasurementEntry[],
   profile: UserProfile
 ): NormalizedBase100Point[] {
-  const sorted = [...measurements].sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  const sorted = measurements.toSorted((a, b) => a.dateKey.localeCompare(b.dateKey));
   if (sorted.length === 0) return [];
 
   let baseWeight: number | null = null;

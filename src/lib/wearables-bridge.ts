@@ -437,7 +437,7 @@ export function sanitizeBleDeviceName(
 export function sortDiscoveredBleDevices(
   list: DiscoveredBleDevice[]
 ): DiscoveredBleDevice[] {
-  return [...list].sort((a, b) => {
+  return list.toSorted((a, b) => {
     if (a.hasHeartRateService !== b.hasHeartRateService) {
       return a.hasHeartRateService ? -1 : 1;
     }

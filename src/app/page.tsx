@@ -532,6 +532,13 @@ export default function VitalPulseApp() {
     if (typeof document === "undefined") return;
     document.documentElement.dataset.theme = theme;
     document.documentElement.classList.toggle("dark", theme === "dark");
+    let metaColorScheme = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+    if (!metaColorScheme) {
+      metaColorScheme = document.createElement("meta");
+      metaColorScheme.name = "color-scheme";
+      document.head.appendChild(metaColorScheme);
+    }
+    metaColorScheme.content = theme === "light" ? "light" : "dark";
     applyAccentColorToDocument(accentColor, theme);
     try {
       window.localStorage.setItem("vitalpulse_theme", theme);
@@ -540,6 +547,16 @@ export default function VitalPulseApp() {
       // ignore storage errors
     }
   }, [theme, accentColor]);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "vitalpulse_theme" && (e.newValue === "light" || e.newValue === "dark")) {
+        setTheme(e.newValue);
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   useEffect(() => {
     if (skipNextRestoreRef.current) {
@@ -601,12 +618,12 @@ export default function VitalPulseApp() {
 
   const latestMeasurement = useMemo(() => {
     if (!state || state.measurements.length === 0) return null;
-    return [...state.measurements].sort((a, b) => b.dateKey.localeCompare(a.dateKey))[0];
+    return state.measurements.toSorted((a, b) => b.dateKey.localeCompare(a.dateKey))[0];
   }, [state]);
 
   const latestBloodPanel = useMemo(() => {
     if (!state || state.bloodPanels.length === 0) return null;
-    return [...state.bloodPanels].sort((a, b) => b.dateKey.localeCompare(a.dateKey))[0];
+    return state.bloodPanels.toSorted((a, b) => b.dateKey.localeCompare(a.dateKey))[0];
   }, [state]);
 
   const [fastingBannerAlert, setFastingBannerAlert] = useState<{
@@ -1342,6 +1359,7 @@ export default function VitalPulseApp() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <div className="vp-scroll-progress-bar" aria-hidden="true" />
       <div className="min-h-screen max-w-[100vw] overflow-x-clip bg-[var(--vp-bg)] text-[var(--vp-text)] vp-main-pb lg:flex">
         {showOnboardingWizard && (
           <OnboardingWizard

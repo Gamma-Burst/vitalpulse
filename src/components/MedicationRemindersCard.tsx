@@ -132,7 +132,7 @@ export function MedicationRemindersCard({
     showSavedFeedback(`« ${newMed.name} » enregistré 100 % en local.`);
   }
 
-  const orderedMeds = [...medications].sort((a, b) => {
+  const orderedMeds = medications.toSorted((a, b) => {
     const aDue = isMedicationDueOnDate(a, todayDateKey) ? 0 : 1;
     const bDue = isMedicationDueOnDate(b, todayDateKey) ? 0 : 1;
     if (aDue !== bDue) return aDue - bDue;

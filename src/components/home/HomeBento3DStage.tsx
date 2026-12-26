@@ -261,6 +261,20 @@ export function Home3DRegistryProvider({
     };
     syncSize();
 
+    let stageInView = true;
+    let stageObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      stageObserver = new IntersectionObserver(
+        (entries) => {
+          for (const ioEntry of entries) {
+            stageInView = ioEntry.isIntersecting;
+          }
+        },
+        { rootMargin: "120px" }
+      );
+      stageObserver.observe(stageEl);
+    }
+
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
       resizeObserver = new ResizeObserver(() => {
@@ -278,10 +292,12 @@ export function Home3DRegistryProvider({
       const dt = Math.min(0.05, Math.max(0.001, (now - prevTime) / 1000));
       prevTime = now;
 
-      if (document.hidden || pausedRef.current || reducedMotionRef.current) {
-        renderer.setScissorTest(false);
-        renderer.clear();
-        renderer.setScissorTest(true);
+      if (document.hidden || !stageInView || pausedRef.current || reducedMotionRef.current) {
+        if (pausedRef.current || reducedMotionRef.current) {
+          renderer.setScissorTest(false);
+          renderer.clear();
+          renderer.setScissorTest(true);
+        }
         return;
       }
 
@@ -342,6 +358,7 @@ export function Home3DRegistryProvider({
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      if (stageObserver) stageObserver.disconnect();
       if (resizeObserver) resizeObserver.disconnect();
       window.removeEventListener("resize", syncSize);
       for (const entry of entriesMap.values()) {

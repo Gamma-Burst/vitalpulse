@@ -182,7 +182,7 @@ export function BodyLabView({
 
   // ---------------- 1. MENSURATIONS ----------------
   const sortedMeas = useMemo(
-    () => [...measurements].sort((a, b) => a.dateKey.localeCompare(b.dateKey)),
+    () => measurements.toSorted((a, b) => a.dateKey.localeCompare(b.dateKey)),
     [measurements]
   );
   const latestMeas = sortedMeas[sortedMeas.length - 1];
@@ -294,7 +294,7 @@ export function BodyLabView({
 
   // ---------------- 2. BILAN SANGUIN ----------------
   const sortedPanels = useMemo(
-    () => [...bloodPanels].sort((a, b) => b.dateKey.localeCompare(a.dateKey)),
+    () => bloodPanels.toSorted((a, b) => b.dateKey.localeCompare(a.dateKey)),
     [bloodPanels]
   );
   const [selectedPanelId, setSelectedPanelId] = useState<string>(sortedPanels[0]?.id ?? "");
@@ -1063,7 +1063,7 @@ export function BodyLabView({
                   Historique enregistré ({sortedMeas.length} relevé{sortedMeas.length > 1 ? "s" : ""})
                 </span>
                 <div className="flex flex-wrap gap-2">
-                  {[...sortedMeas].reverse().map((row) => (
+                  {sortedMeas.toReversed().map((row) => (
                     <div
                       key={row.id}
                       className="inline-flex items-center gap-2 rounded-xl bg-slate-900 border border-slate-800 px-3 py-1.5 text-xs"

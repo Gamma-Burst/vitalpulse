@@ -247,7 +247,7 @@ export function computeStreakDays(completedDates: string[], todayKey: string): n
 
 function getLatestWeightKg(weights: WeightEntry[], fallbackWeightKg: number): number {
   if (!weights.length) return fallbackWeightKg;
-  const sorted = [...weights].sort((a, b) => {
+  const sorted = weights.toSorted((a, b) => {
     const byDate = b.dateKey.localeCompare(a.dateKey);
     if (byDate !== 0) return byDate;
     return b.timestamp.localeCompare(a.timestamp);

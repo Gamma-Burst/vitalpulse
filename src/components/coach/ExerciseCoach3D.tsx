@@ -261,8 +261,7 @@ export function ExerciseCoach3D({
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     renderer.domElement.style.display = "block";
-    container.innerHTML = "";
-    container.appendChild(renderer.domElement);
+    container.replaceChildren(renderer.domElement);
 
     const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 30);
 

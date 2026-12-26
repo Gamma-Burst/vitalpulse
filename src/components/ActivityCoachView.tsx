@@ -269,7 +269,7 @@ export function ActivityCoachView({
 
   const workoutHistory = useMemo(() => {
     const source = allWorkouts ?? todayWorkouts;
-    return [...source].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+    return source.toSorted((a, b) => b.startedAt.localeCompare(a.startedAt));
   }, [allWorkouts, todayWorkouts]);
 
   function toggleFavoriteExercise(exerciseId: string) {

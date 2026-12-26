@@ -151,6 +151,7 @@ const STRUCTURED_DATA_JSON = JSON.stringify({
 });
 
 export const viewport: Viewport = {
+  colorScheme: "dark light",
   themeColor: [
     { media: "(prefers-color-scheme: dark)", color: "#070C0B" },
     { media: "(prefers-color-scheme: light)", color: "#F7F4EE" },
@@ -160,6 +161,8 @@ export const viewport: Viewport = {
   maximumScale: 5,
   viewportFit: "cover",
 };
+
+const THEME_INIT_SCRIPT = `try{var t=localStorage.getItem("vitalpulse_theme");if(t==="light"||t==="dark"){var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=t;document.documentElement.dataset.theme=t;document.documentElement.classList.toggle("dark",t==="dark");}}catch(e){}`;
 
 export default function RootLayout({
   children,
@@ -173,6 +176,10 @@ export default function RootLayout({
       suppressHydrationWarning
       className="dark"
     >
+      <head>
+        <meta name="color-scheme" content="dark light" />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-screen font-sans antialiased selection:bg-emerald-500/30">
         <script
           type="application/ld+json"
